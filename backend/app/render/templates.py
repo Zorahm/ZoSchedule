@@ -1,5 +1,4 @@
-"""HTML for the two images. Layout and tokens come from the design file
-"Расписание для Telegram" (day 1080x1350, week 1080x1600, light theme).
+"""HTML for the two images: editorial paper aesthetic for day and week schedules.
 
 Both frames have a minimum height and grow with content, so a day with six long
 lessons is never clipped.
@@ -13,31 +12,26 @@ import re
 from collections.abc import Sequence
 
 from app import texts
+from app.models.domain import RETAKE_KIND, weekday_ru
 from app.render.fonts import font_css
 from app.render.night import NIGHT_CSS
 from app.render.styles import CSS, FIT_SCRIPT
 from app.render.theme import Theme
-from app.render.view import WEEK_DAYS, DayView, Header, LessonView, RetakeView, StreamGroup, Tone
-from app.models.domain import RETAKE_KIND, weekday_ru
+from app.render.view import WEEK_DAYS, DayView, Header, LessonView, RetakeView
+
 
 def _esc(value: str) -> str:
     return html.escape(value, quote=True)
 
 
-def _page(body: str, *, height: int, gap: int, theme: Theme) -> str:
+def _page(body: str, *, height: int, gap: int, kind: str, theme: Theme) -> str:
     night = theme == "night"
     return (
         '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
         f"<style>{font_css()}{CSS}{NIGHT_CSS if night else ''}</style></head>"
-        f'<body><div class="frame{" night" if night else ""}" style="--h:{height}px;--gap:{gap}px">{body}</div>'
+        f'<body><div class="frame {kind}{" night" if night else ""}" '
+        f'style="--h:{height}px;--gap:{gap}px">{body}</div>'
         f"<script>{FIT_SCRIPT}</script></body></html>"
-    )
-
-
-def _top(header: Header) -> str:
-    return (
-        '<div class="top"><div class="eyebrow mono">Расписание занятий</div>'
-        f'<div class="pill mono">{_esc(header.group)}</div></div>'
     )
 
 
@@ -67,11 +61,9 @@ def _meta(teacher: str | None) -> str:
 
 
 def _place(room: str | None, building: str | None) -> str:
-    """The right column: "аудитория" over a big number, the building under it."""
+    """The right column: big room number over the building name."""
     parts: list[str] = []
     if room:
-        if re.search(r"\d", room):  # "Зал" is not an "аудитория"
-            parts.append(f'<div class="lbl">{texts.ROOM_LABEL}</div>')
         parts.append(f'<div class="num">{_esc(room)}</div>')
     if building:
         parts.append(f'<div class="bld">{_esc(texts.BUILDING_TAG.format(building))}</div>')
@@ -80,8 +72,8 @@ def _place(room: str | None, building: str | None) -> str:
 
 def _card(lesson: LessonView) -> str:
     stream = (
-        '<span class="tag stream">'
-        + _esc(texts.STREAM_TAG.format(", ".join(group.short for group in lesson.stream)))
+        '<span class="stream">'
+        + _esc(texts.STREAM_INLINE.format(", ".join(group.short for group in lesson.stream)))
         + "</span>"
         if lesson.stream
         else ""
@@ -106,13 +98,15 @@ def _is_day_off(day: DayView) -> bool:
 def _chip_state(day: DayView, active: dt.date) -> tuple[str, str]:
     """Class and caption of a day in the strip.
 
-    The pictured day is black whatever it is: the strip says which day this is. An exam
+    The pictured day is dark whatever it is: the strip says which day this is. An exam
     keeps its red caption there too, so it is not lost on the day itself."""
-    exam = any(lesson.is_exam for lesson in day.lessons)
+    exams = [lesson for lesson in day.lessons if lesson.is_exam]
+    exam = bool(exams)
     if day.coverage == "unpublished":
         state, caption = " na", texts.STRIP_UNPUBLISHED
-    elif exam:
-        state, caption = " ex", texts.STRIP_EXAM
+    elif exams:
+        has_real_exam = any("экзамен" in lesson.kind.lower() for lesson in exams)
+        state, caption = " ex", texts.STRIP_EXAM if has_real_exam else texts.STRIP_ZACHET
     elif day.lessons:
         state, caption = "", texts.STRIP_UNTIL.format(max(lesson.end for lesson in day.lessons))
     else:
@@ -128,7 +122,7 @@ def _strip(days: Sequence[DayView], active: dt.date) -> str:
         state, caption = _chip_state(day, active)
         chips.append(
             f'<div class="chip{state}"><div class="l">'
-            f"<span>{texts.WEEKDAYS_SHORT[day.date.weekday()]}</span><span>{day.date.day}</span></div>"
+            f"<span>{texts.WEEKDAYS_SHORT[day.date.weekday()]}</span> <span>{day.date.day}</span></div>"
             f'<div class="f">{caption}</div></div>'
         )
     return f'<div class="strip">{"".join(chips)}</div>'
@@ -149,107 +143,85 @@ def _retake_card(retake: RetakeView) -> str:
         '<div class="card retake k-red">'
         f'<div class="time"><div class="s">{retake.start}</div><div class="e">{retake.end}</div></div>'
         '<div class="body">'
-        f'<div class="tags"><span class="badge red">{_esc(texts.kind_label(RETAKE_KIND))}</span></div>'
+        f'<div class="tags"><span class="badge red retake-pill">{_esc(texts.kind_label(RETAKE_KIND))}</span></div>'
         f"{_title(retake.title)}{_meta(retake.teacher)}</div>"
-        f"{_place(retake.room.strip() if retake.room else None, retake.building)}</div>"
+        f"{_place(retake.room_raw, retake.building)}</div>"
     )
-
-
-def _legend(day: DayView) -> str:
-    """Explains every stream tag on the page; empty when no lesson has one."""
-    seen: dict[str, StreamGroup] = {}
-    for lesson in day.lessons:
-        for group in lesson.stream:
-            seen.setdefault(group.short, group)
-    lines = "".join(
-        f'<div><span class="tag stream">{_esc(texts.STREAM_TAG.format(group.short))}</span>'
-        f"— {_esc(texts.STREAM_LEGEND.format(group.full))}</div>"
-        for group in seen.values()
-    )
-    return f'<div class="legend">{lines}</div>' if lines else ""
 
 
 def day_html(
     day: DayView, week: Sequence[DayView], header: Header, theme: Theme = "light"
 ) -> str:
     """The "today" image. `week` supplies the Mon–Sat strip with `day` highlighted."""
-    sub = f"{texts.date_long(day.date)}"
-    if day.lessons:
-        sub += f' · <b>{texts.lessons_count(len(day.lessons))} · {day.span}</b>'
+    right_sub = (
+        f'<div class="hsub">{texts.lessons_count(len(day.lessons))}, {day.span}</div>'
+        if day.lessons and day.span
+        else ""
+    )
     retakes = "".join(_retake_card(retake) for retake in day.retakes)
     if day.lessons:
         content = "".join(_card(lesson) for lesson in day.lessons) + retakes
     else:
         content = retakes + _day_empty(day)  # on a free day the retake is the news: it goes first
     body = (
-        f"{_top(header)}"
-        f'<div style="display:flex;flex-direction:column;gap:12px"><h1>{weekday_ru(day.date)}</h1>'
-        f'<div class="sub">{sub}</div></div>'
+        '<div class="head day-head">'
+        f'<div class="head-left"><h1>{weekday_ru(day.date)}</h1>'
+        f'<div class="sub">{texts.date_long(day.date)}</div></div>'
+        f'<div class="head-right"><div class="grp">{_esc(header.group)}</div>{right_sub}</div>'
+        "</div>"
         f"{_strip(week, day.date)}"
-        f'<div class="list">{content}</div>'
-        f"{_legend(day)}"
+        f'<div class="sheet">{content}</div>'
         f"{_footer(header)}"
     )
-    return _page(body, height=1350, gap=32, theme=theme)
+    return _page(body, height=1350, gap=28, kind="day-frame", theme=theme)
 
 
 def _week_lesson(lesson: LessonView) -> str:
     # Shortened here only: a week row has one line per lesson. The day picture wraps
     # the full title onto a second line, and there it reads better in full.
     exam = " exam" if lesson.is_exam else ""
-    room = _esc(lesson.room or "")
+    room = _esc(lesson.room_raw or "")
     return (
-        f'<div class="ln{exam}"><div class="t">{lesson.start}</div>'
-        # The kind's dot is a pseudo-element: the name's text and width checks stay as they were.
-        f'<div class="n kd k-{lesson.tone}">{_esc(texts.short_title(lesson.title))}</div>'
+        f'<div class="ln{exam}">'
+        f'<div class="t"><span class="s">{lesson.start}</span><span class="e">–{lesson.end}</span></div>'
+        f'<div class="n">{_esc(texts.short_title(lesson.title))}</div>'
+        f'<div class="k k-{lesson.tone}">{_esc(lesson.kind_short)}</div>'
         f'<div class="r">{room}</div></div>'
     )
 
 
 def _week_retake(retake: RetakeView) -> str:
-    # The subject and the room, like a lesson; the teacher and the rest are in the caption.
     return (
-        f'<div class="ln retake"><div class="t">{retake.start}</div>'
-        f'<span class="tag retake">{texts.RETAKE_TAG}</span>'
+        '<div class="ln retake">'
+        f'<div class="t"><span class="s">{retake.start}</span><span class="e">–{retake.end}</span></div>'
+        f'<span class="tag retake">{_esc(texts.RETAKE_TAG)}</span>'
         f'<div class="n">{_esc(retake.short_title)}</div>'
-        f'<div class="r">{_esc(retake.room_label or "")}</div></div>'
+        f'<div class="r">{_esc(retake.room_raw or "")}</div></div>'
     )
 
 
-def _week_row(day: DayView) -> str:
+def _week_row(day: DayView, *, any_lessons: bool) -> str:
+    dow = texts.WEEKDAYS_SHORT[day.date.weekday()]
+    date_label = texts.date_short(day.date)
     if day.lessons:
+        who = f'<div class="who"><div class="dow">{dow}</div><div class="dat">{date_label}</div></div>'
         content = "".join(_week_lesson(lesson) for lesson in day.lessons)
     else:
-        content = f'<div class="none">{_empty_label(day)}</div>'
+        who = f'<div class="who"><div class="dow">{dow}</div></div>'
+        unpub = " unpub" if day.coverage == "unpublished" else ""
+        content = (
+            f'<div class="none-line">'
+            f'<div class="dat">{date_label}</div>'
+            f'<div class="none{unpub}">{_empty_label(day)}</div></div>'
+        )
     content += "".join(_week_retake(retake) for retake in day.retakes)
-    weight = len(day.lessons) + len(day.retakes) or 1
+    weight = len(day.lessons) + len(day.retakes) if day.lessons else (0 if any_lessons else 1)
     off = " off" if _is_day_off(day) else ""
+    unpub_row = " unpub" if day.coverage == "unpublished" and not day.lessons else ""
     return (
-        f'<div class="row{off}" style="flex-grow:{weight}">'
-        # The day off's green sits inside the column: the column keeps its width and divider.
-        f'<div class="who"><div class="wd"><div class="dow">{texts.WEEKDAYS_SHORT[day.date.weekday()]}</div>'
-        f'<div class="dat">{texts.date_long(day.date)}</div></div></div>'
-        f'<div class="ls">{content}</div></div>'
+        f'<div class="row{off}{unpub_row}" style="flex-grow:{weight}">'
+        f"{who}<div class=\"ls\">{content}</div></div>"
     )
-
-
-_TONE_ORDER: tuple[Tone, ...] = ("blue", "green", "red", "gray")
-
-
-def _kinds_legend(days: Sequence[DayView]) -> str:
-    """What each dot colour means: only the kinds that are on this week."""
-    kinds: dict[Tone, list[str]] = {}
-    for day in days:
-        for lesson in day.lessons:
-            names = kinds.setdefault(lesson.tone, [])
-            if lesson.kind not in names:
-                names.append(lesson.kind)
-    items = "".join(
-        f'<span><i class="dot k-{tone}"></i>{_esc(", ".join(kinds[tone]))}</span>'
-        for tone in _TONE_ORDER
-        if tone in kinds
-    )
-    return f'<div class="kinds">{items}</div>' if items else ""
 
 
 def week_html(days: Sequence[DayView], header: Header, theme: Theme = "light") -> str:
@@ -257,12 +229,14 @@ def week_html(days: Sequence[DayView], header: Header, theme: Theme = "light") -
     assert len(days) == WEEK_DAYS
     total = sum(len(day.lessons) for day in days)
     first, last = days[0].date, days[-1].date
+    any_lessons = any(day.lessons for day in days)
     body = (
-        f"{_top(header)}"
-        '<div style="display:flex;flex-direction:column;gap:12px"><h1>Неделя</h1>'
-        f'<div class="sub">{texts.range_long(first, last)} · <b>{texts.lessons_count(total)}</b></div></div>'
-        f'<div class="days">{"".join(_week_row(day) for day in days)}</div>'
-        f"{_kinds_legend(days)}"
+        '<div class="head week-head">'
+        '<div class="head-left"><h1>Неделя</h1>'
+        f'<div class="sub">{texts.range_long(first, last)}, {texts.lessons_count(total)}</div></div>'
+        f'<div class="head-right"><div class="grp">{_esc(header.group)}</div></div>'
+        "</div>"
+        f'<div class="days">{"".join(_week_row(day, any_lessons=any_lessons) for day in days)}</div>'
         f"{_footer(header)}"
     )
-    return _page(body, height=1600, gap=28, theme=theme)
+    return _page(body, height=1600, gap=0, kind="week-frame", theme=theme)

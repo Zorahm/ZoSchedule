@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Literal
+from collections import defaultdict
+from collections.abc import Sequence
+from typing import Literal, TypeAlias
 
 from pydantic import BaseModel
+
+_SlotKey: TypeAlias = tuple[dt.date, dt.datetime, dt.datetime, str]
 
 SnapshotStatus = Literal["ok", "failed"]
 
@@ -17,7 +21,7 @@ SnapshotSource = Literal["site", "import"]
 полную отмену расписания и полное же добавление заново.
 """
 
-EXAM_KINDS = frozenset({"зачёт", "экзамен"})
+EXAM_KINDS = frozenset({"зачет", "зачет с оценкой", "дифференцированный зачет", "экзамен"})
 
 RETAKE_KIND = "пересдача"
 """Сайт помечает пересдачу типом занятия, как лекцию или зачёт."""
@@ -74,7 +78,7 @@ class Lesson(BaseModel):
 
     @property
     def is_exam(self) -> bool:
-        return self.kind in EXAM_KINDS
+        return self.kind.strip().lower().replace("ё", "е") in EXAM_KINDS
 
     @property
     def is_retake(self) -> bool:
@@ -108,3 +112,63 @@ class SnapshotMeta(BaseModel):
         if self.covered_from is None or self.covered_to is None:
             return False
         return self.covered_from <= day <= self.covered_to
+
+
+def _fold_title(value: str) -> str:
+    return value.strip().lower().replace("ё", "е")
+
+
+def _merged_exam(exam: Lesson, regulars: Sequence[Lesson]) -> Lesson:
+    """Добирает из дублирующей обычной пары поля, если на зачёте их не указали."""
+    teacher = exam.teacher or next((r.teacher for r in regulars if r.teacher), None)
+    room = exam.room or next((r.room for r in regulars if r.room), None)
+    building = exam.building or next((r.building for r in regulars if r.building), None)
+    building_short = exam.building_short or next(
+        (r.building_short for r in regulars if r.building_short), None
+    )
+    stream = exam.stream or next((r.stream for r in regulars if r.stream), ())
+    return exam.model_copy(
+        update={
+            "teacher": teacher,
+            "room": room,
+            "building": building,
+            "building_short": building_short,
+            "stream": stream,
+        }
+    )
+
+
+def merge_slot_exams(lessons: Sequence[Lesson]) -> list[Lesson]:
+    """Схлопывает пару с одновременным зачётом/экзаменом по тому же предмету в одну запись.
+
+    Сайт МТИ ставит «зачет с оценкой» поверх существующего семинара или ЛР в тот же
+    слот времени и по тому же предмету. Разные предметы в одном слоте не трогаем.
+    """
+    grouped: defaultdict[_SlotKey, list[Lesson]] = defaultdict(list)
+    for lesson in lessons:
+        if not lesson.is_retake:
+            key: _SlotKey = (
+                lesson.date,
+                lesson.starts_at,
+                lesson.ends_at,
+                _fold_title(lesson.discipline),
+            )
+            grouped[key].append(lesson)
+
+    result: list[Lesson] = []
+    emitted: set[_SlotKey] = set()
+    for lesson in lessons:
+        if lesson.is_retake:
+            result.append(lesson)
+            continue
+        key = (lesson.date, lesson.starts_at, lesson.ends_at, _fold_title(lesson.discipline))
+        group = grouped[key]
+        exams = [item for item in group if item.is_exam]
+        regulars = [item for item in group if not item.is_exam]
+        if exams and regulars:
+            if key not in emitted:
+                emitted.add(key)
+                result.extend(_merged_exam(exam, regulars) for exam in exams)
+        else:
+            result.append(lesson)
+    return result

@@ -78,7 +78,7 @@ def test_night_rules_are_scoped_to_the_night_frame() -> None:
     rules = [rule for rule in NIGHT_CSS.split("}") if rule.strip()]
     assert rules[0].startswith(".frame.night{")
     assert all(rule.lstrip().startswith(".night ") for rule in rules[1:])
-    assert ".night .chip.off{" in NIGHT_CSS  # список селекторов тоже разобран по запятым
+    assert ".night .chip.off .l,.night .chip.off .f{" in NIGHT_CSS  # список селекторов тоже разобран по запятым
     assert ".night .row.off .dow,.night .row.off .dat{" in NIGHT_CSS
 
 
@@ -97,7 +97,7 @@ def test_night_keeps_the_marks_that_must_not_blur(config: AppConfig) -> None:
     page = templates.week_html(week, Header("ОККИПд-307", TUESDAY), "night")
     assert "не указан на сайте" in templates.day_html(week[1], week, Header("g", TUESDAY), "night")
     assert 'class="row off"' in page  # выходной не сливается с обычным днём
-    assert "ПЕРЕСДАЧА" in page
+    assert "Пересдача" in page
 
 
 def _week(config: AppConfig) -> list[DayView]:

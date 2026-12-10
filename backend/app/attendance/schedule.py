@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from app import moscow
 from app.attendance.models import DayState, Pair
 from app import texts
-from app.models.domain import Lesson
+from app.models.domain import Lesson, merge_slot_exams
 from app.snapshots import store as snapshots
 
 LOOKBACK_DAYS = 14
@@ -73,7 +73,7 @@ def _pair(slot: str, number: int, lessons: list[Lesson]) -> PairInfo:
 def _pairs(lessons: list[Lesson]) -> tuple[PairInfo, ...]:
     """Занятия группы по слотам. Пересдача идёт для должников и столбца не получает."""
     by_slot: defaultdict[str, list[Lesson]] = defaultdict(list)
-    for lesson in sorted(lessons, key=lambda item: item.starts_at):
+    for lesson in sorted(merge_slot_exams(lessons), key=lambda item: item.starts_at):
         if not lesson.is_retake:
             by_slot[lesson.slot].append(lesson)
     return tuple(_pair(slot, number, group) for number, (slot, group) in enumerate(by_slot.items(), 1))

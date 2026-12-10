@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app import texts
-from app.models.domain import Lesson
+from app.models.domain import Lesson, merge_slot_exams
 from app.snapshots import store as snapshots
 
 MAX_SPAN_DAYS = 70
@@ -83,7 +83,7 @@ def _day(conn: sqlite3.Connection, day: dt.date, today: dt.date) -> ScheduleDay:
         return ScheduleDay(date=day, state="unpublished" if day >= today else "nodata", lessons=[])
     lessons = [
         _lesson(lesson)
-        for lesson in snapshots.load_lessons(conn, meta.id, start=day, end=day)
+        for lesson in merge_slot_exams(snapshots.load_lessons(conn, meta.id, start=day, end=day))
         if not lesson.is_retake
     ]
     return ScheduleDay(date=day, state="lessons" if lessons else "off", lessons=lessons)

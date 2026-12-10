@@ -112,3 +112,41 @@ def test_events_are_sorted_by_date_then_time(
     drafts = diff(lessons_a, lessons_b)
     dates = [draft.date for draft in drafts]
     assert dates == sorted(dates)
+
+
+def test_lesson_with_same_id_moved_to_another_date_is_cancelled_and_added(
+    lessons_a: list[Lesson],
+) -> None:
+    """Перенос с тем же id на другой день при том же времени и аудитории не даёт пустой Moved."""
+    target = lessons_a[1]  # 2026-09-07 08:30-10:00, ауд. 208
+    new_day = dt.date(2026, 9, 8)
+    moved = target.model_copy(
+        update={
+            "date": new_day,
+            "starts_at": target.starts_at.replace(day=new_day.day),
+            "ends_at": target.ends_at.replace(day=new_day.day),
+        }
+    )
+    after = [l for l in lessons_a if l is not target] + [moved]
+    drafts = diff(lessons_a, after)
+    assert [(d.kind, d.date) for d in drafts] == [
+        ("cancelled", target.date),
+        ("added", new_day),
+    ]
+
+
+def test_subminute_or_whitespace_differences_do_not_produce_empty_moves(
+    lessons_a: list[Lesson],
+) -> None:
+    """Разница только в секундах/пробелах не плодит пустой Moved или TeacherChanged."""
+    tweaked = [
+        lessons_a[0].model_copy(
+            update={
+                "starts_at": lessons_a[0].starts_at.replace(second=15),
+                "room": f" {lessons_a[0].room} ",
+                "teacher": f" {lessons_a[0].teacher} ",
+            }
+        ),
+        *lessons_a[1:],
+    ]
+    assert diff(lessons_a, tweaked) == []

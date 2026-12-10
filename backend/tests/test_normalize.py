@@ -23,6 +23,30 @@ def test_yo_folding_maps_zachet_to_badge(lessons_b: list[Lesson]) -> None:
     assert exam.is_exam
 
 
+def test_graded_zachet_normalizes_to_zachet_and_exam() -> None:
+    """Сайт присылает «зачет с оценкой» — нормализуется в «зачёт» и помечается как is_exam."""
+    day: list[RawDay] = [
+        {
+            "date": "2026-12-14T00:00:00+03:00",
+            "lessons": [
+                {
+                    "id": "z1",
+                    "startAt": "2026-12-14 13:50:00",
+                    "endAt": "2026-12-14 15:20:00",
+                    "time": "13:50-15:20",
+                    "type": "зачет с оценкой",
+                    "room": "326",
+                    "discipline": {"name": "Экономика отрасли"},
+                }
+            ],
+        }
+    ]
+    lesson = parse_days(day, group_name=GROUP)[0]
+    assert lesson.kind == "зачёт"
+    assert lesson.badge == "ЗАЧ"
+    assert lesson.is_exam
+
+
 def test_missing_teacher_becomes_none_and_lesson_survives(lessons_a: list[Lesson]) -> None:
     """Пустое поле и отсутствие пары — разные вещи: строку не выбрасываем."""
     discrete = next(

@@ -13,6 +13,7 @@ import datetime as dt
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 
+from app import moscow
 from app.models.changes import (
     AddedDraft,
     CancelledDraft,
@@ -27,6 +28,19 @@ _FallbackKey = tuple[dt.date, str, int]
 
 def _fold(value: str) -> str:
     return value.strip().lower().replace("ё", "е")
+
+
+def _norm_opt(value: str | None) -> str | None:
+    if value is None:
+        return None
+    trimmed = value.strip()
+    return trimmed or None
+
+
+def _hhmm_span(lesson: Lesson) -> str:
+    start = moscow.to_moscow(lesson.starts_at)
+    end = moscow.to_moscow(lesson.ends_at)
+    return f"{start:%H:%M}-{end:%H:%M}"
 
 
 def _overlap(previous: Sequence[Lesson], current: Sequence[Lesson]) -> tuple[dt.date, dt.date] | None:
@@ -76,30 +90,34 @@ def _fallback_keys(lessons: Sequence[Lesson]) -> dict[_FallbackKey, Lesson]:
 def _compare(before: Lesson, after: Lesson) -> list[ChangeDraft]:
     drafts: list[ChangeDraft] = []
 
-    time_changed = (before.starts_at, before.ends_at) != (after.starts_at, after.ends_at)
-    room_changed = before.room != after.room
-    if time_changed or room_changed:
+    from_time = _hhmm_span(before)
+    to_time = _hhmm_span(after)
+    from_room = _norm_opt(before.room)
+    to_room = _norm_opt(after.room)
+    if from_time != to_time or from_room != to_room:
         drafts.append(
             MovedDraft(
                 date=after.date,
                 discipline=after.discipline,
                 retake=after.is_retake,
-                from_time=before.time_label,
-                to_time=after.time_label,
-                from_room=before.room,
-                to_room=after.room,
+                from_time=from_time,
+                to_time=to_time,
+                from_room=from_room,
+                to_room=to_room,
             )
         )
 
-    if before.teacher != after.teacher:
+    from_teacher = _norm_opt(before.teacher)
+    to_teacher = _norm_opt(after.teacher)
+    if from_teacher != to_teacher:
         drafts.append(
             TeacherChangedDraft(
                 date=after.date,
                 discipline=after.discipline,
                 retake=after.is_retake,
-                at_time=after.time_label,
-                from_teacher=before.teacher,
-                to_teacher=after.teacher,
+                at_time=to_time,
+                from_teacher=from_teacher,
+                to_teacher=to_teacher,
             )
         )
 
@@ -128,7 +146,8 @@ def diff(previous: Sequence[Lesson], current: Sequence[Lesson]) -> list[ChangeDr
     before_by_id = _by_source_id(before)
     for position, lesson in enumerate(after):
         counterpart = before_by_id.get(lesson.source_id or "")
-        if counterpart is None:
+        # Moved across dates with the same id cannot be represented by a single-day Moved event.
+        if counterpart is None or counterpart.date != lesson.date:
             continue
         matched_before.add(id(counterpart))
         matched_after.add(position)

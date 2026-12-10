@@ -1,42 +1,35 @@
 """Ночная тема: переопределения светлого CSS, действуют под `.frame.night`.
 
-Вёрстка и шрифты те же, меняются только цвета. Выходной остаётся зелёным, а
-пересдача красной, чтобы «выходной», «не опубликовано» и «пересдача» не слились.
+Вёрстка и шрифты те же, меняются только цвета. Выходной приглушён,
+экзамены и пересдачи остаются заметно красными.
 """
 
 from __future__ import annotations
 
 _RULES = """
-.eyebrow,.sub,.time .e,.tags,.meta,.upd,.dat,.ln .r,.kinds,.none,.legend,
-.place .lbl,.place .bld,.time .pn,.empty{color:#8d96a8}
-.sub b,.tag{color:#eef1f7}
-.pill{border-color:#3a4256;color:#eef1f7;background:#151a23}
-h1{color:#fff;letter-spacing:-.03em}
-.chip{border-color:#2b3243;color:#aab2c3;background:#141922}
-.chip .f{color:#8d96a8}
-.chip.off{background:#17382a;border-color:#2f8a5f;color:#7be0a0}
-.chip.off .f{color:#7be0a0}
-.chip.na,.chip.na .f{background:none;color:#5d6578}
-.chip.on{background:#eef1f7;border-color:#eef1f7;color:#0e1117}
-.chip.on .f{color:#0e1117}
+h1,.grp,.dow,.ln .t .s,.ln .n,.ln .r,.chip .l,.time .s,.title,.place .num,.empty.off,.logo{color:#eef1f7}
+.sub,.hsub,.dat,.ln .t .e,.chip .f,.time .e,.time .pn,.stream,.meta,.place .bld,.upd,.empty{color:#8d96a8}
+.week-head{border-bottom-color:#3a4256}
+.row + .row,.week-frame .foot{border-top-color:#262d3d}
+.k-blue{--dot:#6b9bff}.k-green{--dot:#8d96a8}.k-red{--dot:#ff6a4d}.k-gray{--dot:#8d96a8}
+.ln.exam .t .s,.ln.exam .n,.ln.exam .r{color:#ff6a4d}
+.row.off .dow,.row.off .dat{color:#677082}
+.row.unpub .dow,.none,.none.unpub{color:#677082}
+.ln.retake{background:#2c1716}
+.ln.retake .t .s,.ln.retake .t .e,.ln.retake .n,.ln.retake .r{color:#ff8066}
+.tag.retake,.badge.retake-pill{background:#ff5c40;color:#fff}
+.chip.off .l,.chip.off .f{color:#677082}
+.chip.na .l,.chip.na .f{color:#555d6e}
 .chip.ex .f{color:#ff6a4d}
-.chip.on.ex .f{color:#e0442a}
-.card,.row,.empty{background:#161b25;border-color:#252c3b}
-.empty.off{color:#7be0a0}
-.time,.who,.foot{border-color:#252c3b}
-.card{border-left-color:var(--dot)}
-.place{background:#1f2533}
-.place .num{color:#eef1f7}
-.tag{border-color:#46506a}
-.k-blue{--dot:#6b9bff}.k-green{--dot:#5fd48a}.k-red{--dot:#ff6a4d}.k-gray{--dot:#7a8397}
-.tag.retake{background:#ff6a4d;border-color:#ff6a4d;color:#1a0b08}
-.card.exam{background:#2a1713;border-color:#ff6a4d;border-left-color:var(--dot)}
-.ln.retake{background:#2a1713}
-.ln.retake .t,.ln.exam .t{color:#ff8a70}
-.row.off .wd{background:#17382a;border:1px solid #2f8a5f}
-.row.off .dow,.row.off .dat{color:#86e5a8}
-.logo{color:#fff}
-.logo span{color:#c6ff3d}
+.chip.on{background:#eef1f7;color:#0e1117}
+.chip.on .l{color:#0e1117}
+.chip.on .f{color:#555d6e}
+.chip.on.ex .f{color:#d93829}
+.sheet{background:#161b24;border-color:#262d3d}
+.card + .card,.card + .empty{border-top-color:#262d3d}
+.card.exam{background:#23181a}
+.card.retake{background:#2c1716}
+.logo span{color:#ff6a4d}
 """
 
 _FRAME = ".frame.night{background:#0e1117;color:#eef1f7}"

@@ -84,20 +84,19 @@ async def test_in_a_real_browser_a_day_off_keeps_its_date_on_one_line_and_its_di
             await prepare_page(page, picture.png.decode("utf-8"))
             box: dict[str, float] = await page.evaluate(
                 """(() => {
-                    const who = document.querySelector('.row.off .who');
-                    const date = who.querySelector('.dat');
-                    const block = (who.querySelector('.wd') || who).getBoundingClientRect();
-                    const column = who.getBoundingClientRect();
+                    const row = document.querySelector('.row.off');
+                    const date = row.querySelector('.dat');
+                    const none = row.querySelector('.none');
                     return {
                         lines: date.getBoundingClientRect().height / parseFloat(getComputedStyle(date).lineHeight),
-                        divider: parseFloat(getComputedStyle(who).borderRightWidth),
-                        overlap: block.right - (column.right - parseFloat(getComputedStyle(who).paddingRight)),
+                        divider: parseFloat(getComputedStyle(row).borderTopWidth),
+                        overlap: date.getBoundingClientRect().right - none.getBoundingClientRect().left,
                     };
                 })()"""
             )
         finally:
             await browser.close()
 
-    assert round(box["lines"]) == 1  # "29 сентября" is not broken in two
-    assert box["divider"] == 1  # the line between the day and its lessons stays
-    assert box["overlap"] <= 0.5  # the green block stays inside its column
+    assert round(box["lines"]) == 1  # "29 сен" is not broken in two
+    assert box["divider"] == 1  # the hairline divider between rows stays
+    assert box["overlap"] <= 0.5  # the date never overlaps "Выходной"

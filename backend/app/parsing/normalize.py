@@ -34,6 +34,9 @@ def fold(value: str) -> str:
 _KIND_BY_FOLDED: dict[str, tuple[str, str]] = {
     fold(name): (name, badge) for name, badge in LESSON_TYPES.items()
 }
+# МТИ присылает зачёт как «зачет с оценкой» / «дифференцированный зачет» — сводим к «зачёт».
+_KIND_BY_FOLDED["зачет с оценкой"] = ("зачёт", "ЗАЧ")
+_KIND_BY_FOLDED["дифференцированный зачет"] = ("зачёт", "ЗАЧ")
 # Словаря парсера (внешний контракт) этого типа не знает, а сайт его присылает:
 # заводим здесь, чтобы регистр не зависел от того, как его напишет сайт.
 _KIND_BY_FOLDED[fold(RETAKE_KIND)] = (RETAKE_KIND, "ПЕР")

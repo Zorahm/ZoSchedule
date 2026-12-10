@@ -117,6 +117,22 @@ def test_room_only_change_says_so_and_names_the_time() -> None:
     assert "10:20–11:50" not in message  # the time did not change, so it is not a was/now
 
 
+def test_noop_moved_event_never_renders_blank_was_now() -> None:
+    event = Moved(
+        id=1,
+        detected_at=dt.datetime(2026, 9, 29, tzinfo=moscow.MOSCOW),
+        date=dt.date(2026, 9, 30),
+        discipline="Физика",
+        from_time="10:20-11:50",
+        to_time="10:20-11:50",
+        from_room=" ",
+        to_room=None,
+    )
+    (message,) = texts.format_changes([event])
+    assert "Было: \n" not in message and not message.endswith("Стало: ")
+    assert "10:20–11:50, аудитория не указана" in message
+
+
 def test_changes_of_different_days_get_their_own_headers() -> None:
     when = dt.datetime(2026, 9, 29, tzinfo=moscow.MOSCOW)
     events = [
@@ -256,7 +272,7 @@ def test_day_template_shows_lessons_and_stream(bot_config: AppConfig) -> None:
     html = templates.day_html(week[1], week, Header("ОККИПд-307", TUESDAY))
     assert "Вторник" in html and "Базы данных" in html
     assert "гр. 306" in html  # the tag on the stream lecture
-    assert "пара вместе с группой ОККИПд-306" in html  # and its legend, with the full name
+    assert "вместе с гр. 306" in html
     assert "не указан на сайте" in html  # lesson without teacher
 
 

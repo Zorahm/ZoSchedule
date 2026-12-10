@@ -37,7 +37,7 @@ def test_days_off_are_marked_and_school_days_are_not(config: AppConfig) -> None:
     page = templates.week_html(_week(config), HEADER)
     # Mon–Wed and Sat have lessons; Thursday has only a retake and Friday nothing: both off.
     assert ["off" in row for row in _rows(page)] == [False, False, False, True, True, False]
-    assert "#228B22" in page
+    assert page.count(f'<div class="none">{texts.NO_LESSONS}</div>') == 2
 
 
 def test_an_unpublished_day_is_not_marked_as_a_day_off(config: AppConfig) -> None:
@@ -46,27 +46,23 @@ def test_an_unpublished_day_is_not_marked_as_a_day_off(config: AppConfig) -> Non
     assert not any("off" in row for row in _rows(templates.week_html(week, HEADER)))
 
 
-def test_every_lesson_carries_the_dot_of_its_kind(config: AppConfig) -> None:
+def test_every_lesson_carries_the_short_label_of_its_kind(config: AppConfig) -> None:
     page = templates.week_html(_week(config), HEADER)
-    dots = re.findall(r'<div class="n kd k-(\w+)">([^<]*)<', page)
-    assert ("blue", "Математический анализ") in dots  # a lecture
-    assert ("green", "Веб-программирование") in dots  # practice
-    assert ("green", "Базы данных") in dots  # a lab: green like on the day picture
-    assert len(dots) == 13  # every lesson of the week; retakes keep their own tag
+    kinds = re.findall(r'<div class="n">([^<]*)</div><div class="k k-(\w+)">([^<]*)</div>', page)
+    assert ("Математический анализ", "gray", "Лек") in kinds  # a lecture
+    assert ("Веб-программирование", "blue", "Пр") in kinds  # practice
+    assert ("Базы данных", "blue", "ЛР") in kinds  # a lab
+    assert len(kinds) == 13  # every lesson of the week; retakes keep their own tag
 
 
-def test_the_legend_explains_only_the_kinds_on_the_week(config: AppConfig) -> None:
+def test_the_week_header_shows_range_and_count(config: AppConfig) -> None:
     page = templates.week_html(_week(config), HEADER)
-    legend = re.search(r'<div class="kinds">(.*?)</div>', page)
-    assert legend is not None
-    items = re.findall(r'<i class="dot k-(\w+)"></i>([^<]*)<', legend.group(1))
-    assert [tone for tone, _ in items] == ["blue", "green"]  # no exams this week, no red
-    assert items[0][1] == "Лекция"
+    assert "28 сентября – 3 октября, 13 пар" in page
 
 
-def test_a_week_without_lessons_has_no_legend(config: AppConfig) -> None:
+def test_a_week_without_lessons_has_zero_count(config: AppConfig) -> None:
     empty = [replace(day, lessons=()) for day in _week(config)]
-    assert 'class="kinds"' not in templates.week_html(empty, HEADER)
+    assert "0 пар" in templates.week_html(empty, HEADER)
 
 
 def _chips(page: str) -> list[str]:

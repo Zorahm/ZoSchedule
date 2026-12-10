@@ -14,19 +14,21 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app import texts
-from app.models.domain import Lesson, SnapshotMeta
+from app.models.domain import Lesson, SnapshotMeta, merge_slot_exams
 
 Coverage = Literal["published", "unpublished"]
 Tone = Literal["blue", "green", "red", "gray"]
 """Colour of a lesson's kind badge."""
 
 _TONE_BY_KIND: dict[str, Tone] = {
-    "лекция": "blue",
-    "семинар": "green",
-    "лабораторный практикум": "green",
-    "практическое занятие": "green",
+    "лекция": "gray",
+    "семинар": "gray",
+    "лабораторный практикум": "blue",
+    "практическое занятие": "blue",
     "экзамен": "red",
     "зачет": "red",
+    "зачет с оценкой": "red",
+    "дифференцированный зачет": "red",
     "пересдача": "red",
 }
 
@@ -43,7 +45,7 @@ class StreamGroup:
 
 
 def kind_tone(kind: str) -> Tone:
-    """Lectures blue, practice and labs green, exams and retakes red; anything else plain."""
+    """Practice and labs blue, exams and retakes red; lectures and others neutral gray."""
     return _TONE_BY_KIND.get(kind.strip().lower().replace("ё", "е"), "gray")
 
 
@@ -53,6 +55,7 @@ class LessonView:
     start: str
     end: str
     kind: str
+    kind_short: str
     tone: Tone
     is_exam: bool
     title: str
@@ -78,6 +81,10 @@ class RetakeView:
     def sentence(self) -> str:
         """The template line, everything the retake has to say."""
         return texts.format_retake(self.title, self.teacher, self.room)
+
+    @property
+    def room_raw(self) -> str | None:
+        return self.room.strip() if self.room and self.room.strip() else None
 
     @property
     def room_label(self) -> str | None:
@@ -149,6 +156,7 @@ def _lesson_view(lesson: Lesson, group: str, number: int) -> LessonView:
         start=lesson.starts_at.strftime("%H:%M"),
         end=lesson.ends_at.strftime("%H:%M"),
         kind=texts.kind_label(lesson.kind),
+        kind_short=texts.kind_short(lesson.kind),
         tone=kind_tone(lesson.kind),
         is_exam=lesson.is_exam,
         title=lesson.discipline,
@@ -174,7 +182,7 @@ def build_days(
     The two must never look the same.
     """
     by_date: defaultdict[dt.date, list[Lesson]] = defaultdict(list)
-    for lesson in lessons:
+    for lesson in merge_slot_exams(lessons):
         by_date[lesson.date].append(lesson)
 
     days: list[DayView] = []

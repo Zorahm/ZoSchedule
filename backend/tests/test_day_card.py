@@ -40,14 +40,15 @@ async def _body(config: AppConfig, day: dt.date) -> str:
 @pytest.mark.parametrize(
     ("kind", "tone"),
     [
-        ("лекция", "blue"),
-        ("Лекция", "blue"),
-        ("семинар", "green"),
-        ("лабораторный практикум", "green"),
-        ("практическое занятие", "green"),
+        ("лекция", "gray"),
+        ("Лекция", "gray"),
+        ("семинар", "gray"),
+        ("лабораторный практикум", "blue"),
+        ("практическое занятие", "blue"),
         ("экзамен", "red"),
         ("зачёт", "red"),
         ("зачет", "red"),
+        ("зачет с оценкой", "red"),
         ("пересдача", "red"),
         ("консультация", "gray"),
         ("что-то новое", "gray"),
@@ -57,14 +58,53 @@ def test_the_badge_colour_follows_the_kind(kind: str, tone: str) -> None:
     assert kind_tone(kind) == tone
 
 
+async def test_zachet_merges_with_same_slot_regular_lesson(
+    bot_config: AppConfig, at: Clock
+) -> None:
+    """Одновременные пара и зачёт по одному предмету сливаются в один «Зачёт»."""
+    from app.models.domain import SnapshotMeta
+    from app.render import templates
+    from app.render.view import Header, build_days
+
+    at(TUESDAY)
+    base = demo.build_schedule(SUNDAY)
+    tuesday_first = next(item for item in base if item.date == TUESDAY)
+    zachet = tuesday_first.model_copy(
+        update={
+            "source_id": "zachet-dup",
+            "kind": "зачет с оценкой",
+            "badge": "ЗАЧ",
+            "teacher": None,
+        }
+    )
+    lessons = [*base, zachet]
+    meta = SnapshotMeta(
+        id=1,
+        taken_at=dt.datetime(2026, 9, 27, 9, 0, tzinfo=tuesday_first.starts_at.tzinfo),
+        status="ok",
+        covered_from=MONDAY,
+        covered_to=MONDAY + dt.timedelta(days=13),
+    )
+    days = build_days(lessons, meta, MONDAY, 6, group="ОККИПд-307")
+    tuesday = days[1]
+    assert len(tuesday.lessons) == 4  # not 5: merged into 1 slot
+    assert tuesday.lessons[0].kind == "Зачёт"
+    assert tuesday.lessons[0].tone == "red"
+    assert tuesday.lessons[0].is_exam is True
+    assert tuesday.lessons[0].teacher == tuesday_first.teacher  # kept from regular lesson
+    day_page = templates.day_html(tuesday, days, Header("ОККИПд-307", TUESDAY))
+    assert '<div class="f">зачёт</div>' in day_page
+    assert '<div class="card k-red exam">' in day_page
+
+
 async def test_each_card_carries_a_badge_in_its_colour(bot_config: AppConfig, at: Clock) -> None:
     at(TUESDAY)
     body = await _body(bot_config, TUESDAY)  # lab, practice, lecture, lecture
 
-    assert body.count('<span class="badge green">') == 2
     assert body.count('<span class="badge blue">') == 2
-    assert '<span class="badge green">ЛР</span>' in body
-    assert '<span class="badge blue">Лекция</span>' in body
+    assert body.count('<span class="badge gray">') == 2
+    assert '<span class="badge blue">ЛР</span>' in body
+    assert '<span class="badge gray">Лекция</span>' in body
 
 
 async def test_the_pair_number_sits_under_the_time_not_among_the_tags(
@@ -77,14 +117,14 @@ async def test_the_pair_number_sits_under_the_time_not_among_the_tags(
     assert '<div class="tags"><span>' not in body  # no longer the first thing in the tags
 
 
-async def test_the_room_column_is_a_label_over_the_number_and_the_building_under_it(
+async def test_the_room_column_is_the_number_over_the_building(
     bot_config: AppConfig, at: Clock
 ) -> None:
     at(TUESDAY)
     body = await _body(bot_config, TUESDAY)
 
     assert (
-        '<div class="place"><div class="lbl">аудитория</div><div class="num">118</div>'
+        '<div class="place"><div class="num">118</div>'
         '<div class="bld">корп. Сокол</div></div>'
     ) in body
     assert "📍" not in body and "<svg" not in body  # no place icon
@@ -107,7 +147,7 @@ async def test_the_teacher_stays_on_the_card_and_the_room_leaves_its_line(
     assert "ауд. " not in body
 
 
-async def test_the_legend_appears_only_with_a_pair_shared_with_another_group(
+async def test_the_stream_note_appears_inline_only_with_a_shared_pair(
     bot_config: AppConfig, at: Clock
 ) -> None:
     at(TUESDAY)
@@ -115,10 +155,8 @@ async def test_the_legend_appears_only_with_a_pair_shared_with_another_group(
     at(dt.date(2026, 9, 30))
     without = await _body(bot_config, dt.date(2026, 9, 30))  # no shared pair
 
-    assert '<div class="legend">' in with_stream
-    assert "пара вместе с группой ОККИПд-306" in with_stream
-    assert '<div class="legend">' not in without
-    assert "пара вместе с группой" not in without and "tag stream" not in without
+    assert '<span class="stream">вместе с гр. 306</span>' in with_stream
+    assert "вместе с гр." not in without and 'class="stream"' not in without
 
 
 # -- long titles ----------------------------------------------------------------------------

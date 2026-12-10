@@ -195,7 +195,7 @@ async def test_on_the_week_picture_the_retake_is_the_subject_and_the_room_and_th
     page = picture.png.decode("utf-8")
     body = page[page.index("<body>") :]  # the fonts in <style> are base64: digits turn up there
     assert "Компьютерные сети" in body and texts.RETAKE_TAG in body
-    assert ">ауд. 308<" in body  # the room, in its column like a lesson's
+    assert ">308<" in body  # the room, in its column like a lesson's
     assert "Радонежская" not in body  # the teacher stays out
     assert "Пересдача по предмету" not in body  # and so does the sentence
     assert SENTENCE in picture.caption  # the caption has everything
@@ -212,7 +212,7 @@ async def test_the_week_shows_a_big_abbreviation_and_the_date_without_the_weekda
     assert picture is not None
     page = picture.png.decode("utf-8")
     assert '<div class="dow">Пн</div>' in page
-    assert '<div class="dat">28 сентября</div>' in page
+    assert '<div class="dat">28 сен</div>' in page
     assert "понедельник" not in page  # "Пн" over the date says it already
 
 
@@ -254,9 +254,9 @@ async def test_the_day_picture_of_a_retake_day_says_day_off(
     page = picture.png.decode("utf-8")
     body = page[page.index("<body>") :]
     assert texts.NO_LESSONS in body  # the day is a day off
-    assert '<span class="badge red">Пересдача</span>' in body  # the retake is a red card
+    assert '<span class="badge red retake-pill">Пересдача</span>' in body  # the retake is a red card
     assert "Компьютерные сети" in body and TEACHER in body
-    assert '<div class="lbl">аудитория</div><div class="num">308</div>' in body
+    assert '<div class="place"><div class="num">308</div>' in body
     assert "Пересдача по предмету" not in body  # the full sentence is the caption's
     assert "🔁 15:30–17:00 — " + SENTENCE in picture.caption
     assert picture.last_end is None  # nothing of the group's to wait for

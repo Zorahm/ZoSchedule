@@ -33,6 +33,7 @@ MONTHS_SHORT = ("янв", "фев", "мар", "апр", "мая", "июн", "и�
 WEEKDAYS_SHORT = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
 STREAM_TAG = "гр. {}"
+STREAM_INLINE = "вместе с гр. {}"
 ROOM_LABEL = "аудитория"
 OPEN_MINIAPP = "Открыть в миниапке"
 BUILDING_TAG = "корп. {}"
@@ -40,12 +41,13 @@ STREAM_LEGEND = "пара вместе с группой {}"
 TEACHER_UNKNOWN = "не указан на сайте"
 NO_LESSONS = "Выходной"
 """A published day without lessons, retake-only days included: the group has no classes."""
-RETAKE_TAG = "ПЕРЕСДАЧА"
+RETAKE_TAG = "Пересдача"
 NOT_PUBLISHED = "Ещё не опубликовано"
 # Подписи под днём в полосе недели на картинке дня: места там мало, поэтому коротко.
 STRIP_UNTIL = "до {}"
 STRIP_OFF = "выходной"
 STRIP_EXAM = "экзамен"
+STRIP_ZACHET = "зачёт"
 STRIP_UNPUBLISHED = "нет данных"
 CHANGES_TITLE = "🔔 <b>Изменения в расписании</b>"
 
@@ -60,8 +62,24 @@ _KIND_LABELS = {
     "семинар": "Семинар",
     "лабораторный практикум": "ЛР",
     "зачёт": "Зачёт",
+    "зачёт с оценкой": "Зачёт",
+    "дифференцированный зачёт": "Зачёт",
     "экзамен": "Экзамен",
     "консультация": "Консультация",
+    "мастер-класс": "Мастер-класс",
+}
+
+_KIND_SHORT = {
+    "лекция": "Лек",
+    "практическое занятие": "Пр",
+    "семинар": "Сем",
+    "лабораторный практикум": "ЛР",
+    "зачёт": "Зач",
+    "зачёт с оценкой": "Зач",
+    "дифференцированный зачёт": "Зач",
+    "экзамен": "Экз",
+    "консультация": "Конс",
+    "мастер-класс": "МК",
 }
 
 
@@ -70,6 +88,7 @@ def _fold(value: str) -> str:
 
 
 _KIND_LABELS_FOLDED = {_fold(key): label for key, label in _KIND_LABELS.items()}
+_KIND_SHORT_FOLDED = {_fold(key): label for key, label in _KIND_SHORT.items()}
 
 
 # Long course names shortened for the week picture only. Change texts keep the full
@@ -106,6 +125,16 @@ def kind_label(kind: str) -> str:
         return known
     stripped = kind.strip()
     return stripped[:1].upper() + stripped[1:]
+
+
+def kind_short(kind: str) -> str:
+    """Compact kind tag for the week picture ("Лек", "Сем", "МК", ...)."""
+    known = _KIND_SHORT_FOLDED.get(_fold(kind))
+    if known is not None:
+        return known
+    stripped = kind.strip()
+    short = stripped[:3] if len(stripped) > 4 else stripped
+    return short[:1].upper() + short[1:]
 
 
 def format_retake(title: str, teacher: str | None, room: str | None) -> str:
@@ -217,20 +246,34 @@ def _was_now(was: str, now: str) -> str:
     return f"      Было: {was}\n      Стало: {now}"
 
 
+def _norm_opt(value: str | None) -> str | None:
+    if value is None:
+        return None
+    trimmed = value.strip()
+    return trimmed or None
+
+
 def _describe(event: ChangeEvent) -> str:
     """One change as a short block: what happened to which lesson, then was/now."""
     title = _esc(event.discipline)
     if isinstance(event, Moved):
-        time_changed = event.from_time != event.to_time
-        room_changed = event.from_room != event.to_room
+        from_time = event.from_time.strip()
+        to_time = event.to_time.strip()
+        from_room = _norm_opt(event.from_room)
+        to_room = _norm_opt(event.to_room)
+        time_changed = from_time != to_time
+        room_changed = from_room != to_room
         was: list[str] = []
         now: list[str] = []
         if time_changed:
-            was.append(_times(event.from_time))
-            now.append(_times(event.to_time))
+            was.append(_times(from_time))
+            now.append(_times(to_time))
         if room_changed:
-            was.append(_room_or_none(event.from_room))
-            now.append(_room_or_none(event.to_room))
+            was.append(_room_or_none(from_room))
+            now.append(_room_or_none(to_room))
+        if not was:
+            was.extend((_times(from_time), _room_or_none(from_room)))
+            now.extend((_times(to_time), _room_or_none(to_room)))
         if event.retake:
             head = (
                 "🔄 <b>Пересдача перенесена</b>"
@@ -240,7 +283,7 @@ def _describe(event: ChangeEvent) -> str:
         else:
             head = "🔄 <b>Перенос</b>" if time_changed else "🚪 <b>Другая аудитория</b>"
         # Without a time change the lesson is identified by its time instead.
-        suffix = "" if time_changed else f" ({_start(event.to_time)})"
+        suffix = "" if time_changed else f" ({_start(to_time)})"
         return f"{head}: {title}{suffix}\n{_was_now(', '.join(was), ', '.join(now))}"
     if isinstance(event, Cancelled):
         label = "Пересдача отменена" if event.retake else "Отменена"
