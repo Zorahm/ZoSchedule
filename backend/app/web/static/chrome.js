@@ -55,28 +55,29 @@
         entry.state === 'open' && entry.total ? h('span', { class: 'bar' }, h('i', { class: share === 100 ? 'full' : '', style: 'width:' + share + '%' })) : null));
   }
 
-  /** «30 студентов, 4 пары» под датой, как на картинке для куратора; только когда есть что отмечать. */
+  /** «26 студентов» под датой, как на референсе журнала; только когда есть что отмечать. */
   function counts(day) {
     if (day.state !== 'open' || !day.students.length) return null;
-    var s = day.students.length, p = day.pairs.length;
-    return [' · ', h('b', null, s + ' ' + Zo.plural(s, 'студент', 'студента', 'студентов') + ', ' + p + ' ' + Zo.plural(p, 'пара', 'пары', 'пар'))];
+    var s = day.students.length;
+    return [', ', s + ' ' + Zo.plural(s, 'студент', 'студента', 'студентов')];
   }
 
   function header(data, save, on) {
     var day = data.day;
     return h('header', { class: 'top' },
-      h('div', { class: 'eyebrow' },
-        h('span', { class: 'grp' }, data.group + ' · ', h('em', null, 'журнал')),
-        h('span', { class: 'sp' }),
-        h('span', { class: 'save', 'data-s': save, role: 'status' },
-          save === 'offline' ? 'нет связи' : save === 'saving' ? 'сохраняю' : 'сохранено'),
-        data.day.state === 'open' && day.students.length
-          ? h('button', { class: 'icon-btn', 'aria-label': 'Отправить куратору', onclick: on.send }, Zo.icon('send')) : null,
-        h('button', { class: 'icon-btn', 'aria-label': 'Список группы', onclick: on.roster }, Zo.icon('users'))),
-      h('div', { class: 'title' },
-        h('h1', null, Zo.weekday(day.date)),
+      h('div', { class: 'head-main' },
+        h('div', { class: 'head-row' },
+          h('h1', null, Zo.weekday(day.date)),
+          h('div', { class: 'head-actions' },
+            h('span', { class: 'grp' }, data.group),
+            data.day.state === 'open' && day.students.length
+              ? h('button', { class: 'icon-btn', 'aria-label': 'Отправить куратору', onclick: on.send }, Zo.icon('send')) : null,
+            h('button', { class: 'icon-btn', 'aria-label': 'Список группы', onclick: on.roster }, Zo.icon('users')))),
         h('div', { class: 'sub' }, Zo.dayLabel(day.date), counts(day))),
-      h('div', { class: 'status' }, statusNodes(data, on.back)),
+      h('div', { class: 'status' },
+        h('span', { class: 'save', 'data-s': save, role: 'status' },
+          save === 'offline' ? 'Нет связи' : save === 'saving' ? 'Сохраняю' : 'Сохранено'),
+        statusNodes(data, on.back)),
       h('nav', { class: 'strip', 'aria-label': 'Дни недели' },
         h('button', { class: 'arrow', 'aria-label': 'Прошлая неделя', onclick: function () { on.week(-7); } }, Zo.icon('left')),
         h('div', { class: 'days' }, data.week.map(function (entry) { return chip(entry, day.date, on.pick); })),
@@ -98,7 +99,7 @@
   function bar(stats, mode, on) {
     var left = stats.total - stats.marked;
     var share = stats.total ? Math.round(stats.marked / stats.total * 100) : 0;
-    var sub = left ? 'осталось ' + left : (stats.absent ? 'Н: ' + stats.absent : 'все на месте');
+    var sub = left ? 'осталось ' + left : ('Пропусков: ' + stats.absent);
     function seg(value, letter, label) {
       return h('button', { class: 'seg ' + (value === 'present' ? 'p' : 'n'), role: 'radio', 'aria-label': label,
         'aria-checked': mode === value ? 'true' : 'false', onclick: function () { on.mode(value); } }, letter);

@@ -40,13 +40,13 @@
     return h('th', { class: cls, scope: 'col' },
       h('button', { 'data-pair': pair.slot, 'aria-pressed': 'false', 'aria-label': pair.number + ' пара, начало в ' + pair.start + ': выбрать для массовой отметки' },
         h('span', { class: 't' }, pair.start),
-        h('span', { class: 'n' }, pair.number + ' пара')));
+        h('span', { class: 'n' }, '(' + pair.number + ' пара)')));
   }
 
   function build(day, nowSlot) {
     var table = h('table', { class: 'grid' },
       h('thead', null, h('tr', null,
-        h('th', { class: 'who-h', scope: 'col' }, h('i', null, '№'), 'ФИО'),
+        h('th', { class: 'who-h', scope: 'col' }, h('i', null, '№'), 'Студент'),
         day.pairs.map(function (pair) { return head(pair, nowSlot); }))),
       h('tbody', null, day.students.map(function (student, index) {
         return h('tr', { 'data-row': student.id },
