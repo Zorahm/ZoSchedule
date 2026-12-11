@@ -35,7 +35,7 @@ def _html(day: JournalDay, *, titles: bool = True) -> str:
 def test_the_header_names_the_day_the_group_and_the_headcount() -> None:
     page = _html(_day(("Абрамов Илья Сергеевич", {}), ("Баранова Алина Игоревна", {})))
 
-    assert "<h1>Пятница</h1>" in page and "2 октября 2026" in page
+    assert "<h1>Посещаемость</h1>" in page and "Пятница, 2 октября 2026" in page
     assert "ОККИПд-307" in page and "2 студента, 2 пары" in page
     assert "Отправлено 2 окт, 15:42" in page
 
@@ -65,14 +65,14 @@ def test_marks_absences_and_blanks_are_told_apart_and_counted() -> None:
 
     assert page.count('class="m n">Н') == 2 + 1  # две Н в таблице и образец в легенде
     assert page.count('class="m e">–') == 1 + 1
-    assert "Н всего: 2 · не отмечено: 1" in page
+    assert "Всего пропусков: 2 · не отмечено: 1" in page
     assert "не отмечено 1" in page  # под столбцом второй пары
 
 
 def test_a_complete_day_has_no_blank_warning() -> None:
     page = _html(_day(("Абрамов Илья", {"08:30": "present", "10:10": "present"})))
 
-    assert "не отмечено:" not in page and "Н всего: 0" in page
+    assert "не отмечено:" not in page and "Всего пропусков: 0" in page
 
 
 def test_someone_absent_all_day_is_picked_out() -> None:

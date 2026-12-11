@@ -1,4 +1,4 @@
-"""HTML картинки «Отправить куратору». Вёрстка — design/report.html из web/.
+"""HTML картинки «Отправить куратору».
 
 Картинка всегда светлая: её пересылают и печатают, ночная тема тут ни к чему. Рисует её
 тот же рендерер, что и недельные картинки бота (рамка ``.frame``, ширина 1080).
@@ -9,10 +9,11 @@ from __future__ import annotations
 import datetime as dt
 import html
 
-from app.attendance.models import JournalDay, Mark, Pair, StudentRow
 from app import texts
-from app.render.fonts import font_css
+from app.attendance.models import JournalDay, Mark, Pair, StudentRow
 from app.models.domain import weekday_ru
+from app.render.fonts import font_css
+
 
 class ReportError(Exception):
     """Картинку не удалось нарисовать или отправить; текст показывается старосте."""
@@ -25,54 +26,57 @@ class ReportError(Exception):
 
 _CSS = """
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:#f4efe6;font-family:Onest,system-ui,sans-serif;color:#1a1611}
-.frame{width:1080px;padding:56px 64px;display:flex;flex-direction:column;gap:32px;background:#f4efe6}
-.top{display:flex;align-items:center;justify-content:space-between}
-.eyebrow{font:600 22px/28px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#5c5347}
-.eyebrow em{font-style:normal;text-transform:uppercase}
-.pill{font-size:22px;line-height:28px;font-weight:600;padding:6px 16px;border:1px solid #8a7f70;border-radius:999px}
-h1{font-family:Unbounded,'Arial Black',sans-serif;font-size:96px;line-height:100px;font-weight:700;letter-spacing:-.02em}
-.sub{font-size:30px;line-height:40px;color:#5c5347;margin-top:12px}
-.sub b{font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:400;color:#1a1611}
-.names{display:flex;flex-wrap:wrap;gap:12px 14px}
-.nm{display:flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;background:#fbf8f2;border:1px solid #d9cfbf;
-  border-radius:999px;font-size:25px;line-height:30px;font-weight:600}
-.nm b{display:grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border-radius:999px;
-  background:#1a1611;color:#f4efe6;font:700 19px/1 'JetBrains Mono',monospace}
-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;background:#fbf8f2;
-  border:1px solid #d9cfbf;border-radius:10px;overflow:hidden}
+body{background:#f3f1ed;font-family:Onest,system-ui,sans-serif;color:#141414}
+.frame{width:1080px;padding:52px 56px 44px;display:flex;flex-direction:column;gap:24px;background:#f3f1ed}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.head-left{display:flex;flex-direction:column;gap:6px}
+.head-right{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:6px;padding-top:6px}
+h1{font-size:56px;line-height:62px;font-weight:800;letter-spacing:-.025em;color:#141414}
+.sub{font-size:22px;line-height:28px;color:#78756e}
+.grp{font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.01em;color:#141414}
+.hsub{font-size:21px;line-height:28px;color:#78756e;font-variant-numeric:tabular-nums}
+.names{display:flex;flex-direction:column;gap:6px}
+.nm{display:grid;grid-template-columns:28px 68px minmax(0,1fr);gap:12px;align-items:baseline;
+  font-size:20px;line-height:26px;color:#141414}
+.nm b{font-weight:700;color:#141414;font-variant-numeric:tabular-nums}
+.nm .nt{font-weight:500;color:#78756e;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
 th,td{padding:0;text-align:center;font-weight:inherit}
-col.n{width:52px}col.who{width:372px}
-thead th{vertical-align:bottom;padding:16px 6px 14px;border-bottom:2px solid #1a1611;background:#fbf8f2}
-thead .t{font:700 28px/32px 'JetBrains Mono',monospace}
-thead .p{margin-top:2px;font:600 16px/22px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#5c5347}
-thead .num,thead .name{text-align:left;font:600 18px/22px 'JetBrains Mono',monospace;letter-spacing:.08em;
-  text-transform:uppercase;color:#5c5347}
-thead .num{padding-left:18px}
-tbody td,tbody th{height:44px;border-bottom:1px solid #e6ddce}
-tbody tr:nth-child(even) td,tbody tr:nth-child(even) th{background:#f7f2e9}
-tbody .num{font:500 17px/1 'JetBrains Mono',monospace;color:#8a7f70;text-align:left;padding-left:18px}
-tbody .name{text-align:left;font-size:24px;line-height:28px;font-weight:500;white-space:nowrap;padding-right:6px}
-.m{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:8px;
-  font:700 20px/1 'JetBrains Mono',monospace;vertical-align:middle}
-.m.p{background:#d8ecd5;color:#21502a;border:1.5px solid #a9d2a5}
-.m.n{background:#e0442a;color:#fff}
-.m.e{border:1.5px dashed #b6ab99;color:#b6ab99;font-weight:500}
-.gone .name{color:#8c2313}
-tfoot td,tfoot th{height:64px;border-top:2px solid #1a1611;background:#fbf8f2;vertical-align:middle}
-tfoot th{text-align:left;padding-left:18px;font:600 17px/22px 'JetBrains Mono',monospace;letter-spacing:.08em;
-  text-transform:uppercase;color:#5c5347}
-tfoot .s{font:700 30px/1 'JetBrains Mono',monospace}
-tfoot .s.z{color:#8a7f70;font-weight:500}
-tfoot small{display:block;margin-top:3px;font:500 15px/18px 'JetBrains Mono',monospace;color:#8c2313}
-.legend{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;font-size:22px;line-height:28px;color:#5c5347}
-.legend>span{display:flex;align-items:center;gap:10px}
-.legend .m{width:30px;height:30px;font-size:18px;border-radius:7px}
-.legend b{margin-left:auto;font:400 24px/28px 'JetBrains Mono',monospace;color:#1a1611}
-.foot{display:flex;align-items:center;justify-content:space-between;padding-top:24px;border-top:1px solid #d9cfbf}
-.logo{font-family:Unbounded,'Arial Black',sans-serif;font-size:30px;line-height:36px;font-weight:700}
-.logo span{color:#ff4d2e}
-.upd{font-size:22px;line-height:28px;color:#5c5347}
+col.n{width:50px}col.who{width:auto}col.pcol{width:106px}
+thead th{vertical-align:bottom;padding:8px 6px 12px;border-bottom:2px solid #181818}
+thead .t{font-size:22px;line-height:26px;font-weight:700;color:#141414;font-variant-numeric:tabular-nums}
+thead .p{margin-top:2px;font-size:15px;line-height:20px;color:#78756e}
+thead .num,thead .name{text-align:left;font-size:18px;line-height:24px;font-weight:500;color:#78756e}
+thead .num{padding-left:8px}
+tbody tr{border-bottom:1px solid #dfddd7}
+tbody td,tbody th{height:42px}
+tbody .num{font-size:17px;line-height:22px;color:#8a867e;text-align:left;padding-left:8px;
+  font-variant-numeric:tabular-nums}
+tbody .name{text-align:left;font-size:21px;line-height:26px;font-weight:500;color:#141414;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}
+tbody tr.gone{background:#fae6e5}
+tbody tr.gone .num{color:#c9382e}
+tbody tr.gone .name{color:#c9382e}
+.m{display:inline-grid;place-items:center;width:32px;height:28px;border-radius:7px;
+  font-size:18px;line-height:1;font-weight:700;vertical-align:middle}
+.m.p{color:#2a8a46}
+.m.n{background:#f6d5d2;color:#c9382e}
+.m.e{color:#9a968e;font-weight:500}
+tfoot td,tfoot th{border-top:2px solid #181818;padding:12px 6px;vertical-align:middle}
+tfoot th{text-align:left;padding-left:50px;font-size:20px;line-height:26px;font-weight:700;color:#141414}
+tfoot .s{font-size:22px;line-height:26px;font-weight:700;color:#141414;font-variant-numeric:tabular-nums}
+tfoot .s.z{color:#8a867e;font-weight:500}
+tfoot small{display:block;margin-top:2px;font-size:14px;line-height:18px;font-weight:500;color:#c9382e}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:-8px;
+  font-size:18px;line-height:24px;color:#78756e}
+.legend>span{display:inline-flex;align-items:center;gap:4px}
+.legend .m{width:24px;height:24px;font-size:16px;border-radius:6px}
+.legend b{margin-left:auto;font-size:18px;font-weight:500;color:#141414;font-variant-numeric:tabular-nums}
+.foot{display:flex;align-items:center;justify-content:space-between;padding-top:18px;
+  border-top:1px solid #dfddd7}
+.logo{font-size:24px;line-height:30px;font-weight:800;letter-spacing:-.02em;color:#141414}
+.logo span{color:#e0442a}
+.upd{font-size:18px;line-height:24px;color:#8a867e}
 """
 
 _LETTER: dict[str, tuple[str, str]] = {"present": ("p", "П"), "absent": ("n", "Н")}
@@ -103,7 +107,7 @@ def _head(pairs: list[Pair]) -> str:
     )
     return (
         "<thead><tr>"
-        '<th class="num">№</th><th class="name">ФИО</th>'
+        '<th class="num">№</th><th class="name">Студент</th>'
         f"{cells}</tr></thead>"
     )
 
@@ -137,26 +141,33 @@ def report_html(group: str, day: JournalDay, *, titles: bool, sent_at: dt.dateti
     absent, blank = _totals(day)
     names = ""
     if titles:
-        chips = "".join(
-            f'<div class="nm"><b>{pair.number}</b>{_esc(pair.title)}</div>' for pair in day.pairs
+        rows = "".join(
+            f'<div class="nm"><b>{pair.number}</b><span class="nt">{_esc(pair.start)}</span>'
+            f"<span>{_esc(pair.title)}</span></div>"
+            for pair in day.pairs
         )
-        names = f'<div class="names">{chips}</div>'
+        names = f'<div class="names">{rows}</div>'
+    cols = '<col class="pcol">' * len(day.pairs)
     table = (
-        '<table><colgroup><col class="n"><col class="who">'
-        f"{'<col>' * len(day.pairs)}</colgroup>{_head(day.pairs)}"
+        f'<table><colgroup><col class="n"><col class="who">{cols}</colgroup>'
+        f"{_head(day.pairs)}"
         f"<tbody>{''.join(_row(i, s, day.pairs) for i, s in enumerate(day.students, 1))}</tbody>"
         f"{_foot(day)}</table>"
     )
-    summary = f"Н всего: {absent}" + (f" · не отмечено: {blank}" if blank else "")
+    summary = f"Всего пропусков: {absent}" + (f" · не отмечено: {blank}" if blank else "")
     body = (
-        f'<div class="top"><div class="eyebrow">{_esc(group)} · <em>посещаемость</em></div>'
-        '<div class="pill">Для куратора</div></div>'
-        f'<div><h1>{weekday_ru(day.date)}</h1><div class="sub">{texts.date_long(day.date)} {day.date.year}'
-        f" · <b>{_students_word(len(day.students))}, {_pairs_word(len(day.pairs))}</b></div></div>"
+        '<div class="head">'
+        '<div class="head-left"><h1>Посещаемость</h1>'
+        f'<div class="sub">{weekday_ru(day.date)}, {texts.date_long(day.date)} {day.date.year}</div></div>'
+        f'<div class="head-right"><div class="grp">{_esc(group)}</div>'
+        f'<div class="hsub">{_students_word(len(day.students))}, {_pairs_word(len(day.pairs))}</div></div>'
+        "</div>"
         f"{names}{table}"
         '<div class="legend">'
-        f'<span>{_mark("present")}присутствует</span><span>{_mark("absent")}отсутствует</span>'
-        f"<span>{_mark(None)}не отмечено</span><b>{summary}</b></div>"
+        f'<span>{_mark("present")}— присутствует</span>'
+        f'<span>{_mark("absent")}— отсутствует</span>'
+        f'<span>{_mark(None)}— не отмечено</span>'
+        f"<b>{summary}</b></div>"
         '<div class="foot"><div class="logo">Zo<span>/</span>Schedule</div>'
         f'<div class="upd">Отправлено {texts.date_short(sent_at.date())}, {sent_at:%H:%M}</div></div>'
     )
