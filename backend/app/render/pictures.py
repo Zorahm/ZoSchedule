@@ -40,7 +40,7 @@ def target_monday(today: dt.date) -> dt.date:
     return week_monday(today)
 
 
-_NO_DATE = dt.date(2000, 1, 1)
+_NO_DATE = dt.datetime(2000, 1, 1, 0, 0, tzinfo=moscow.MOSCOW)
 
 
 def _fingerprint(html_for: Callable[[Header], str], header: Header, caption: str) -> str:
@@ -71,7 +71,7 @@ class PictureBuilder:
             lessons = store.load_lessons(conn, snapshot.id, start=start, end=end)
             days = build_days(lessons, snapshot, start, count, group=self._config.group.name)
             self._restore_past(conn, days)
-        header = Header(group=self._config.group.name, updated=snapshot.taken_at.date())
+        header = Header(group=self._config.group.name, updated=moscow.to_moscow(snapshot.taken_at))
         return _Snapshot(days, header)
 
     def _restore_past(self, conn: sqlite3.Connection, days: list[DayView]) -> None:

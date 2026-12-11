@@ -117,6 +117,22 @@ async def test_the_pair_number_sits_under_the_time_not_among_the_tags(
     assert '<div class="tags"><span>' not in body  # no longer the first thing in the tags
 
 
+async def test_footer_shows_full_updated_timestamp_on_week_and_day(
+    bot_config: AppConfig, at: Clock
+) -> None:
+    at(TUESDAY, "14:37")
+    service = ScheduleService(bot_config)
+    service.prepare()
+    service.store_lessons(demo.build_schedule(SUNDAY))
+    builder = PictureBuilder(bot_config, FakeRenderer())
+
+    day_pic = await builder.today(TUESDAY)
+    week_pic = await builder.week(MONDAY)
+    assert day_pic is not None and week_pic is not None
+    assert "Обновлено 29 сентября 2026, 14:37" in day_pic.png.decode("utf-8")
+    assert "Обновлено 29 сентября 2026, 14:37" in week_pic.png.decode("utf-8")
+
+
 async def test_the_room_column_is_the_number_over_the_building(
     bot_config: AppConfig, at: Clock
 ) -> None:

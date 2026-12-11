@@ -120,7 +120,7 @@ class DayView:
 @dataclass(frozen=True, slots=True)
 class Header:
     group: str
-    updated: dt.date
+    updated: dt.datetime | dt.date
 
 
 def week_monday(day: dt.date) -> dt.date:

@@ -144,5 +144,5 @@ body{background:#f3f1ed;font-family:Onest,system-ui,sans-serif;color:#141414}
 .week-frame .foot{padding-top:20px;border-top:1px solid #dfddd7}
 .logo{font-size:30px;line-height:34px;font-weight:800;letter-spacing:-.02em;color:#141414}
 .logo span{color:#e0442a}
-.upd{font-size:21px;line-height:26px;color:#8a867e}
+.upd{font-size:21px;line-height:26px;color:#8a867e;font-variant-numeric:tabular-nums}
 """

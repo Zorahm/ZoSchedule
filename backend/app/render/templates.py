@@ -11,7 +11,7 @@ import html
 import re
 from collections.abc import Sequence
 
-from app import texts
+from app import moscow, texts
 from app.models.domain import RETAKE_KIND, weekday_ru
 from app.render.fonts import font_css
 from app.render.night import NIGHT_CSS
@@ -35,10 +35,17 @@ def _page(body: str, *, height: int, gap: int, kind: str, theme: Theme) -> str:
     )
 
 
+def _updated_label(updated: dt.datetime | dt.date) -> str:
+    if isinstance(updated, dt.datetime):
+        moment = moscow.to_moscow(updated)
+        return f"{texts.date_long(moment.date())} {moment.year}, {moment:%H:%M}"
+    return texts.date_long(updated)
+
+
 def _footer(header: Header) -> str:
     return (
         '<div class="foot"><div class="logo">Z<span>\\</span>M</div>'
-        f'<div class="upd">Обновлено {texts.date_long(header.updated)}</div></div>'
+        f'<div class="upd">Обновлено {_updated_label(header.updated)}</div></div>'
     )
 
 
