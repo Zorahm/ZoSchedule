@@ -22,7 +22,7 @@ Tone = Literal["blue", "green", "red", "gray"]
 
 _TONE_BY_KIND: dict[str, Tone] = {
     "лекция": "gray",
-    "семинар": "gray",
+    "семинар": "blue",
     "лабораторный практикум": "blue",
     "практическое занятие": "blue",
     "экзамен": "red",
@@ -45,7 +45,7 @@ class StreamGroup:
 
 
 def kind_tone(kind: str) -> Tone:
-    """Practice and labs blue, exams and retakes red; lectures and others neutral gray."""
+    """Seminars, practice and labs blue; exams and retakes red; lectures and others gray."""
     return _TONE_BY_KIND.get(kind.strip().lower().replace("ё", "е"), "gray")
 
 
