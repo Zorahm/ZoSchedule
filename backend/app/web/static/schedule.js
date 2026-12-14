@@ -39,7 +39,6 @@
 
   /* ---------- пометки и тексты ---------- */
 
-  function count(n) { return n + ' ' + Zo.plural(n, 'пара', 'пары', 'пар'); }
   function clock(min) { var hrs = Math.floor(min / 60), m = min % 60; return (hrs ? hrs + ' ч ' : '') + (m ? m + ' мин' : '').trim(); }
 
   /* ---------- карточки ---------- */
@@ -56,9 +55,10 @@
         place ? h('span', { class: 'room' }, place) : null),
       h('div', { class: 'les-title' }, lesson.title),
       h('div', { class: 'les-meta' },
-        lesson.teacher ? h('span', { class: 'who' }, lesson.teacher) : h('span', { class: 'who unknown' }, 'преподаватель не указан на сайте'),
+        h('div', { class: 'les-info' },
+          lesson.teacher ? h('span', { class: 'who' }, lesson.teacher) : h('span', { class: 'who unknown' }, 'преподаватель не указан на сайте'),
+          lesson.stream.length ? h('span', { class: 'les-stream' }, 'вместе с гр. ' + lesson.stream.join(', ')) : null),
         h('span', { class: 'kind ' + kindClass(lesson.kind) }, lesson.kind)),
-      lesson.stream.length ? h('div', { class: 'les-stream' }, 'вместе с гр. ' + lesson.stream.join(', ')) : null,
       live ? h('div', { class: 'tags' }, h('span', { class: 'tag live' }, 'Идёт сейчас')) : null);
   }
 
@@ -108,11 +108,11 @@
   /* ---------- шапка и полоса недели ---------- */
 
   function stripDay(iso) {
-    var day = S.days[iso], mark = day && day.state === 'lessons' ? 'has' : '';
-    var unusable = !day || day.state === 'unpublished' || day.state === 'nodata';
-    return h('button', { class: 'wd ' + mark + (iso === S.sel ? ' sel' : '') + (iso === Zo.today() ? ' today' : '') + (unusable ? ' dim' : ''),
+    var day = S.days[iso], off = day && day.state === 'off';
+    var dim = !day || off || day.state === 'unpublished' || day.state === 'nodata';
+    return h('button', { class: 'wd' + (off ? ' off' : '') + (iso === S.sel ? ' sel' : '') + (iso === Zo.today() ? ' today' : '') + (dim ? ' dim' : ''),
       'aria-pressed': iso === S.sel ? 'true' : 'false', 'aria-label': Zo.weekday(iso) + ', ' + Zo.dayLabel(iso), onclick: function () { select(iso); } },
-      h('span', { class: 'w' }, Zo.weekdayShort(iso)), h('span', { class: 'n mono' }, Zo.parseDay(iso).getDate()), h('i'));
+      h('span', { class: 'w' }, Zo.weekdayShort(iso)), h('span', { class: 'n mono' }, Zo.parseDay(iso).getDate()));
   }
 
   /* ---------- ярлык на рабочем столе ---------- */
@@ -137,17 +137,17 @@
   function drawTop() {
     var day = S.days[S.sel], monday = Zo.monday(S.sel), days = [];
     for (var i = 0; i < 6; i++) days.push(stripDay(Zo.addDays(monday, i)));
-    var sub = Zo.dayLabel(S.sel) + (day && day.state === 'lessons' ? ', ' + count(day.lessons.length) : '');
+    var sub = Zo.dayLabel(S.sel);
     Zo.fill(top, h('div', { class: 'top' },
       h('div', { class: 'head-main' },
         h('div', { class: 'head-row' },
           h('h1', null, Zo.weekday(S.sel)),
           h('div', { class: 'head-actions' },
             h('span', { class: 'grp' }, S.group),
-            homeButton(),
-            h('button', { class: 'icon-btn', 'aria-label': 'Календарь на год', onclick: openCalendar }, Zo.line('calendar')))),
+            homeButton())),
         h('div', { class: 'sub-row' },
-          h('div', { class: 'sub' }, sub),
+          h('button', { class: 'sub date-btn', 'aria-label': 'Календарь на год', onclick: openCalendar },
+            h('span', null, sub), Zo.line('calendar')),
           S.sel !== Zo.today() ? h('button', { class: 'pill', onclick: function () { select(Zo.today()); } }, 'Сегодня') : null)),
       h('div', { class: 'wk' },
         h('button', { class: 'step', 'aria-label': 'Прошлая неделя', onclick: function () { select(Zo.monday(Zo.addDays(S.sel, -7))); } }, Zo.line('prev')),

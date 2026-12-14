@@ -142,6 +142,29 @@ async def test_the_kind_of_a_lesson_is_colored_and_sits_at_the_right_edge(open_a
     assert card["x"] + card["width"] - (chip["x"] + chip["width"]) < 20  # у правого края карточки
 
 
+async def test_header_has_no_lesson_count_and_week_strip_has_no_dots(open_app: Open) -> None:
+    page = await open_app("")
+
+    sub = await page.locator("#pane-schedule .sub").inner_text()
+    assert sub == "2 октября"
+    assert "пар" not in sub
+    assert await page.locator("#pane-schedule .head-actions .icon-btn").count() == 0
+    assert await page.locator(".wd i").count() == 0
+    thursday = page.get_by_label("Четверг, 1 октября")
+    assert "off" in (await thursday.get_attribute("class") or "")
+    assert "dim" in (await thursday.get_attribute("class") or "")
+
+    await page.get_by_label("Календарь на год").click()
+    await page.wait_for_selector(".cal-grid")
+    assert await page.locator(".drawer .kicker").count() == 0
+    assert await page.locator(".drawer h2").count() == 0
+    assert await page.locator(".cal-legend").count() == 0
+    assert await page.locator(".cd i").count() == 0
+    note = await page.locator(".cal-note").inner_text()
+    assert note == "Расписание на сайте до 10 октября"
+    assert "«" not in note and not note.endswith(".")
+
+
 async def test_the_arrows_land_on_a_monday(open_app: Open) -> None:
     page = await open_app("")  # пятница 2 октября
 

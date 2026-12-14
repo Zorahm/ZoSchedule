@@ -11,11 +11,11 @@
     var S = ctx.state, sch = Zo.schedule, key = sch.monthKey(S.sel), drawer = null, body = null;
 
     function cell(iso) {
-      var day = S.days[iso], mark = day && day.state === 'lessons' ? ' has' : '';
-      var dim = !day || day.state === 'unpublished' || day.state === 'nodata' ? ' dim' : '';
-      return h('button', { class: 'cd' + mark + dim + (iso === S.sel ? ' sel' : '') + (iso === Zo.today() ? ' today' : ''),
+      var day = S.days[iso], state = day ? day.state : 'unpublished';
+      var kind = state === 'lessons' ? ' has' : state === 'off' ? ' off' : ' dim';
+      return h('button', { class: 'cd' + kind + (iso === S.sel ? ' sel' : '') + (iso === Zo.today() ? ' today' : ''),
         'aria-label': Zo.weekday(iso) + ', ' + Zo.dayLabel(iso), onclick: function () { ctx.pick(iso); } },
-        h('span', { class: 'mono' }, Zo.parseDay(iso).getDate()), h('i'));
+        h('span', { class: 'mono' }, Zo.parseDay(iso).getDate()));
     }
 
     function grid() {
@@ -29,14 +29,13 @@
 
     function draw() {
       var p = key.split('-'), lo = sch.monthKey(S.min), hi = sch.monthKey(S.max);
-      var published = S.publishedTo ? 'Опубликовано на сайте до ' + Zo.dayLabel(S.publishedTo) + '. Дальше: «Ещё не опубликовано».' : null;
+      var published = S.publishedTo ? 'Расписание на сайте до ' + Zo.dayLabel(S.publishedTo) : null;
       Zo.fill(body, [
         h('div', { class: 'cal-head' },
           h('button', { class: 'icon-btn', 'aria-label': 'Прошлый месяц', disabled: key <= lo, onclick: function () { go(-1); } }, Zo.line('prev')),
           h('div', { class: 'cal-title' }, MONTHS[+p[1] - 1], ' ', h('span', { class: 'mono' }, p[0])),
           h('button', { class: 'icon-btn', 'aria-label': 'Следующий месяц', disabled: key >= hi, onclick: function () { go(1); } }, Zo.line('next'))),
         grid(),
-        h('div', { class: 'cal-legend mono' }, h('span', { class: 'lg has' }, 'есть пары'), h('span', { class: 'lg dim' }, 'не опубликовано')),
         published ? h('div', { class: 'cal-note' }, published) : null,
       ]);
     }
@@ -51,7 +50,7 @@
     }
 
     body = h('div', { class: 'cal' });
-    drawer = Zo.sheets.open([h('div', null, h('div', { class: 'kicker mono' }, 'Расписание на год'), h('h2', null, 'Выберите день')), body]);
+    drawer = Zo.sheets.open([body]);
     draw();
     return drawer;
   }

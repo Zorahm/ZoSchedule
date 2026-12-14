@@ -3,6 +3,10 @@
 .slot-top { flex: none; }
 .sch-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px var(--gut) calc(28px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
 .sub-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
+.date-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 0; margin: -4px 0; min-height: 32px; border-radius: 8px;
+  color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; transition: color .12s ease; }
+.date-btn svg { width: 15px; height: 15px; flex: none; opacity: .8; }
+.date-btn:active { color: var(--ink); }
 .pill { flex: none; height: 28px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--frame); background: var(--surface); color: var(--ink); font: 600 12.5px/1 var(--f-body); }
 
 /* ---------- полоса недели ---------- */
@@ -11,17 +15,15 @@
 .wk .step svg { width: 18px; height: 18px; }
 .wk .step:active { background: var(--line); }
 .wk-days { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-.wd { height: 54px; border-radius: 12px; display: flex; flex-direction: column;
+.wd { height: 50px; border-radius: 12px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 2px; position: relative; }
 .wd .w { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: capitalize; }
 .wd .n { font-size: 17px; font-weight: 600; line-height: 1.1; color: var(--ink); }
-.wd i { width: 4px; height: 4px; border-radius: 50%; background: transparent; margin-top: 1px; }
-.wd.has i { background: var(--line-strong); }
+.wd.dim .w { opacity: .72; }
 .wd.dim .n { color: var(--muted); font-weight: 500; }
 .wd.today:not(.sel) .n { color: var(--accent-ink); }
 .wd.sel { background: var(--ink); }
-.wd.sel .w, .wd.sel .n { color: var(--bg); }
-.wd.sel.has i { background: var(--bg); }
+.wd.sel .w, .wd.sel .n { color: var(--bg); opacity: 1; }
 
 /* ---------- единая карточка пар ---------- */
 .lessons { flex: none; list-style: none; display: flex; flex-direction: column;
@@ -33,12 +35,13 @@
 .les-top time { font-weight: 600; color: var(--ink); font-size: 14px; }
 .les-top .room { text-align: right; white-space: nowrap; }
 .les-title { font-size: 16.5px; font-weight: 600; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
-.les-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--muted); margin-top: 2px; }
-.les-meta .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.les-meta { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+.les-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.les-meta .who { min-width: 0; overflow-wrap: anywhere; }
 .les-meta .unknown { font-style: italic; }
-.les-stream { font-size: 13px; color: var(--muted); }
-/* Тип пары: цветной текст у правого края, без рамки и плашки. */
-.kind { flex: none; margin-left: auto; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+.les-stream { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+/* Тип пары: цветной текст в правом нижнем углу, без рамки и плашки. */
+.kind { flex: none; margin-left: auto; font-size: 13.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .kind.k-lecture { color: var(--muted); }
 .kind.k-practice, .kind.k-lab, .kind.k-seminar { color: var(--accent-ink); }
 .kind.k-exam { color: var(--stale); font-weight: 600; }
@@ -60,29 +63,29 @@
 /* ---------- календарь ---------- */
 .cal { display: flex; flex-direction: column; gap: 12px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.cal-title { font-size: 17px; font-weight: 600; }
-.cal-title .mono { color: var(--muted); font-weight: 500; font-size: 14px; }
+.cal-title { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.cal-title .mono { color: var(--muted); font-weight: 500; font-size: 15px; }
 .cal-head .icon-btn[disabled] { opacity: .35; cursor: default; }
 .cal-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-.cal-grid b { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
-.cd { height: 46px; border-radius: 10px; border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: var(--zebra); }
-.cd .mono { font-size: 14px; font-weight: 500; }
-.cd i { width: 4px; height: 4px; border-radius: 50%; }
-.cd.has i { background: var(--line-strong); }
-.cd.dim { background: transparent; color: var(--muted); }
-.cd.today:not(.sel) { border-color: var(--accent); }
-.cd.sel { background: var(--ink); color: var(--bg); }
-.cd.sel i { background: var(--bg); }
-.cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
-.lg::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
-.lg.has::before { background: var(--line-strong); }
-.lg.dim::before { border: 1px dashed var(--line-strong); }
-.cal-note { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+.cal-grid b { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 4px; }
+.cd { height: 42px; border-radius: 10px; border: 1px solid transparent; display: grid; place-items: center; background: transparent; }
+.cd .mono { font-size: 15px; font-weight: 500; line-height: 1; color: var(--ink); }
+.cd.has { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.cd.has .mono { font-weight: 600; }
+.cd.off .mono { color: var(--muted); font-weight: 400; }
+.cd.dim { border: 1px dashed color-mix(in srgb, var(--line-strong) 60%, transparent); }
+.cd.dim .mono { color: var(--muted); opacity: .5; font-weight: 400; }
+.cd.today:not(.sel) { border: 1.5px solid var(--accent); }
+.cd.today:not(.sel) .mono { color: var(--accent-ink); font-weight: 600; }
+.cd.sel { background: var(--ink); border-color: var(--ink); }
+.cd.sel .mono { color: var(--bg); opacity: 1; font-weight: 600; }
+.cal-note { font-size: 12.5px; color: var(--muted); text-align: center; padding-top: 2px; }
 
 @media (min-width: 640px) {
   .sch-list { padding-left: var(--gut); padding-right: var(--gut); }
   .wk-days { max-width: 520px; }
 }
 @media (hover: hover) {
+  .date-btn:hover { color: var(--ink); }
   .wd:hover:not(.sel), .cd:hover:not(.sel) { background: var(--line); }
 }
