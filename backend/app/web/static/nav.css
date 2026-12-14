@@ -1,5 +1,6 @@
 /* Вкладки и нижняя панель навигации: чистая пристыкованная панель, как в референсе. */
-.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pane { flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column; }
+#pane-schedule { overflow: hidden; }
 .pane[hidden] { display: none; }
 .pane:not([hidden]) { animation: pane-in .18s ease; }
 @keyframes pane-in { from { opacity: 0; transform: translateY(4px); } }
@@ -7,7 +8,7 @@
 :root { --nav-space: calc(64px + env(safe-area-inset-bottom, 0px)); }
 body.has-nav #pane-journal { padding-bottom: 0; margin-bottom: var(--nav-space); }
 body.has-nav #pane-journal .bar-b { padding-bottom: 10px; }
-body.has-nav .sch-list { padding-bottom: calc(var(--nav-space) + 12px); }
+body.has-nav .sch-list { padding-bottom: calc(var(--nav-space) + 20px); }
 
 :root { --glass: color-mix(in srgb, var(--bg) 92%, transparent); }
 
