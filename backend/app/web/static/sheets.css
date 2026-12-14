@@ -1,8 +1,8 @@
 /* Шторки, тост, пустые состояния и экран списка группы. */
 
 /* ---------- состояния вместо таблицы ---------- */
-.state { flex: 1; min-height: 0; overflow: auto; margin: 0 8px; display: flex; flex-direction: column; gap: 16px;
-  align-items: stretch; justify-content: flex-start; padding: 24px 8px 16px; }
+.state { display: flex; flex-direction: column; gap: 14px;
+  align-items: stretch; justify-content: flex-start; padding: 8px var(--gut) 18px; }
 .state .card { background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r); padding: 22px 20px;
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .state .big { font: 600 20px/1.2 var(--f-display); letter-spacing: -.01em; }

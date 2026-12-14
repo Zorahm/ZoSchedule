@@ -36,14 +36,14 @@
   }
 
   function tally(count, total, absent) {
-    return h('div', { class: 'tally' }, 'Отмечено ' + count + ' из ' + total + (absent ? ' · Н: ' + absent : ''));
+    return h('div', { class: 'tally' }, 'Отмечено ' + count + ' из ' + total + (absent ? ', Н: ' + absent : ''));
   }
 
   function pairSheet(pair, s, studentsCount, onPick) {
     var kind = pair.kind ? pair.kind.charAt(0).toUpperCase() + pair.kind.slice(1) : null;
     show([
       h('div', null,
-        h('div', { class: 'kicker mono' }, pair.number + ' пара · ' + pair.start + '–' + pair.end),
+        h('div', { class: 'kicker mono' }, pair.number + ' пара, ' + pair.start + '-' + pair.end),
         h('h2', null, pair.title)),
       h('div', { class: 'meta' },
         kind ? h('span', null, kind) : null,

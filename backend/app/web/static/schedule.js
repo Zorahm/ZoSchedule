@@ -82,6 +82,13 @@
     return out;
   }
 
+  function nextLessonDay(fromIso) {
+    var keys = Object.keys(S.days).filter(function (iso) {
+      return iso > fromIso && S.days[iso] && S.days[iso].state === 'lessons' && S.days[iso].lessons.length > 0;
+    }).sort();
+    return keys.length ? S.days[keys[0]] : null;
+  }
+
   function emptyState(day) {
     if (day.state === 'lessons') return null;
     if (day.state === 'unpublished') {
@@ -89,7 +96,13 @@
         h('p', null, 'Сайт колледжа ещё не выложил расписание на эту дату. Это не выходной.'));
     }
     if (day.state === 'nodata') return h('div', { class: 'void' }, h('div', { class: 'void-t' }, 'Нет данных'), h('p', null, 'Расписание за этот день бот не застал.'));
-    return h('div', { class: 'void' }, h('div', { class: 'void-t' }, 'Выходной'), h('p', null, 'В этот день пар нет.'));
+    var nextDay = nextLessonDay(day.date);
+    var hint = null;
+    if (nextDay) {
+      var prep = Zo.parseDay(nextDay.date).getDay() === 2 ? 'во ' : 'в ';
+      hint = h('p', { class: 'void-next' }, 'Ближайшие пары ' + prep + Zo.weekdayIn(nextDay.date) + ' с ' + nextDay.lessons[0].start);
+    }
+    return h('div', { class: 'void' }, h('div', { class: 'void-t' }, 'Выходной'), h('p', null, 'В этот день пар нет'), hint);
   }
 
   /* ---------- шапка и полоса недели ---------- */
@@ -130,11 +143,12 @@
         h('div', { class: 'head-row' },
           h('h1', null, Zo.weekday(S.sel)),
           h('div', { class: 'head-actions' },
-            S.sel !== Zo.today() ? h('button', { class: 'pill', onclick: function () { select(Zo.today()); } }, 'Сегодня') : null,
             h('span', { class: 'grp' }, S.group),
             homeButton(),
             h('button', { class: 'icon-btn', 'aria-label': 'Календарь на год', onclick: openCalendar }, Zo.line('calendar')))),
-        h('div', { class: 'sub' }, sub)),
+        h('div', { class: 'sub-row' },
+          h('div', { class: 'sub' }, sub),
+          S.sel !== Zo.today() ? h('button', { class: 'pill', onclick: function () { select(Zo.today()); } }, 'Сегодня') : null)),
       h('div', { class: 'wk' },
         h('button', { class: 'step', 'aria-label': 'Прошлая неделя', onclick: function () { select(Zo.monday(Zo.addDays(S.sel, -7))); } }, Zo.line('prev')),
         h('div', { class: 'wk-days' }, days),

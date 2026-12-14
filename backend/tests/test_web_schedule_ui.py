@@ -116,7 +116,7 @@ async def test_the_headman_switches_to_the_journal_and_back(open_app: Open) -> N
     page = await open_app("")
 
     await page.get_by_role("button", name="Журнал").click()
-    await page.wait_for_selector(".cell")
+    await page.wait_for_selector(".sheet")
     assert not await page.locator("#pane-schedule").is_visible()
     await page.get_by_role("button", name="Расписание").click()
     assert await page.locator(".wk").is_visible()

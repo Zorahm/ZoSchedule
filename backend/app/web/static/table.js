@@ -32,7 +32,7 @@
     var mark = student.marks[pair.slot] || null;
     var button = h('button', { class: 'cell' + (mark ? ' ' + mark : ''), 'data-s': student.id, 'data-p': pair.slot,
       'aria-label': cellLabel(student, pair, mark) }, mark ? LETTER[mark] : '');
-    return h('td', null, button);
+    return h('td', { class: 'pair-c', 'data-pcol': pair.slot }, button);
   }
 
   function head(pair, nowSlot) {
@@ -49,14 +49,17 @@
         h('th', { class: 'who-h', scope: 'col' }, h('i', null, '№'), 'Студент'),
         day.pairs.map(function (pair) { return head(pair, nowSlot); }))),
       h('tbody', null, day.students.map(function (student, index) {
+        var name = Zo.splitName(student.name);
         return h('tr', { 'data-row': student.id },
           h('th', { class: 'who', scope: 'row' },
             h('button', { 'data-student': student.id }, h('i', null, index + 1),
-              h('span', { class: 'short' }, Zo.shortName(student.name)), h('span', { class: 'full' }, student.name))),
+              h('span', { class: 'who-name' },
+                h('span', { class: 'ln-last' }, name.last),
+                name.rest ? h('span', { class: 'ln-rest' }, name.rest) : null))),
           day.pairs.map(function (pair) { return cell(student, pair); }));
       })),
       h('tfoot', null, h('tr', null,
-        h('th', { scope: 'row' }, 'Нет на паре'),
+        h('th', { scope: 'row' }, 'Н по парам'),
         day.pairs.map(function (pair) { return h('td', { class: 'sum', 'data-sum': pair.slot }); }))));
     var sheet = h('div', { class: 'sheet', role: 'region', 'aria-label': 'Таблица посещаемости', tabindex: '-1' }, table);
     sheet.addEventListener('scroll', function () {
@@ -84,7 +87,7 @@
       var s = all.slots[pair.slot];
       var left = day.students.length - s.marked;
       Zo.fill(box, [
-        h('b', { class: s.absent ? '' : 'zero' }, s.absent || '—'),
+        h('b', { class: s.absent ? '' : 'zero' }, s.absent || '-'),
         left ? h('small', null, 'ещё ' + left) : null]);
     });
     day.students.forEach(function (student) {
@@ -96,25 +99,34 @@
     return all;
   }
 
-  /** Касание и долгое нажатие на ячейках через одно делегирование. */
+  /** Касание и долгое нажатие на ячейках (и всей строке в режиме одной пары). */
   function bind(sheet, on) {
     var timer = null, held = false, x0 = 0, y0 = 0;
     function stop() { clearTimeout(timer); timer = null; }
     sheet.addEventListener('pointerdown', function (e) {
       var el = e.target.closest('.cell');
-      if (!el) return;
+      var row = sheet.classList.contains('scoped') ? e.target.closest('tr[data-row]') : null;
+      if (!el && !row) return;
       held = false; x0 = e.clientX; y0 = e.clientY;
-      timer = setTimeout(function () { held = true; on.clear(+el.dataset.s, el.dataset.p); }, HOLD_MS);
+      timer = setTimeout(function () {
+        held = true;
+        if (el) on.clear(+el.dataset.s, el.dataset.p);
+        else if (row && on.rowClear) on.rowClear(+row.dataset.row);
+      }, HOLD_MS);
     });
     sheet.addEventListener('pointermove', function (e) {
       if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) stop();
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) { sheet.addEventListener(name, stop); });
-    sheet.addEventListener('contextmenu', function (e) { if (e.target.closest('.cell')) e.preventDefault(); });
+    sheet.addEventListener('contextmenu', function (e) { if (e.target.closest('.cell') || sheet.classList.contains('scoped')) e.preventDefault(); });
     sheet.addEventListener('click', function (e) {
+      if (held) { held = false; return; }
+      if (sheet.classList.contains('scoped')) {
+        var row = e.target.closest('tbody tr[data-row]');
+        if (row) { on.rowTap(+row.dataset.row); return; }
+      }
       var el = e.target.closest('.cell');
       if (el) {
-        if (held) { held = false; return; }
         on.tap(+el.dataset.s, el.dataset.p);
         return;
       }
@@ -127,6 +139,7 @@
 
   /** Подсвечивает столбец выбранной пары (slot=null снимает выделение). */
   function select(sheet, slot) {
+    sheet.classList.toggle('scoped', !!slot);
     sheet.querySelectorAll('.sel').forEach(function (el) { el.classList.remove('sel'); });
     sheet.querySelectorAll('[data-pair]').forEach(function (el) { el.setAttribute('aria-pressed', 'false'); });
     if (!slot) return;

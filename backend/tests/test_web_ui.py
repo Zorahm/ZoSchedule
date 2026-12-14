@@ -42,7 +42,7 @@ async def page(tmp_path: Path) -> AsyncGenerator[Page]:
         await tab.goto((out / "index.html").as_uri())
         await tab.wait_for_selector(".wk")
         await tab.get_by_role("button", name="Журнал").click()
-        await tab.wait_for_selector(".cell")
+        await tab.wait_for_selector(".sheet")
         yield tab
         await browser.close()
 
@@ -56,6 +56,7 @@ async def _no_junk(page: Page, where: str) -> None:
 async def test_the_sums_row_is_clean_when_a_whole_column_is_filled(page: Page) -> None:
     await _no_junk(page, "первый экран")
 
+    await page.get_by_role("tab", name="Все").click()
     await page.get_by_text("Остальным П").click()  # все ячейки заполнены: «ещё N» не нужно
     await page.wait_for_selector(".btn.send")
 
@@ -65,11 +66,12 @@ async def test_the_sums_row_is_clean_when_a_whole_column_is_filled(page: Page) -
 
 
 async def test_every_sheet_and_screen_is_clean(page: Page) -> None:
-    await page.locator('[data-pair="12:10"]').click()  # выбор пары: баннер и своя панель
-    await _no_junk(page, "пара выбрана")
-    await page.locator(".scope-text").click()  # карточка пары
+    await page.locator(".pair-info").click()  # карточка текущей пары
     await _no_junk(page, "карточка пары")
     await page.locator(".scrim").click(position={"x": 10, "y": 10})
+    await page.locator('tr[data-row="3"]').click()  # тап по всей строке в режиме одной пары
+    await _no_junk(page, "тап по строке")
+    await page.get_by_role("tab", name="Все").click()
     await page.locator('[data-student="3"]').click()
     await _no_junk(page, "карточка студента")
     await page.locator(".scrim").click(position={"x": 10, "y": 10})

@@ -126,6 +126,13 @@
     } catch (e) { /* вибрация не обязательна */ }
   };
 
+  /** "Константинопольский Александр Сергеевич" -> { last, rest }. */
+  Zo.splitName = function (full) {
+    var parts = (full || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return { last: parts[0] || '', rest: '' };
+    return { last: parts[0], rest: parts.slice(1).join(' ') };
+  };
+
   /** "Абрамов Илья Сергеевич" -> "Абрамов И." */
   Zo.shortName = function (full) {
     var parts = full.trim().split(/\s+/);

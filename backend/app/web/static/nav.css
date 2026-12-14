@@ -5,7 +5,7 @@
 @keyframes pane-in { from { opacity: 0; transform: translateY(4px); } }
 
 :root { --nav-space: calc(64px + env(safe-area-inset-bottom, 0px)); }
-body.has-nav #pane-journal { padding-bottom: var(--nav-space); }
+body.has-nav #pane-journal { padding-bottom: 0; margin-bottom: var(--nav-space); }
 body.has-nav #pane-journal .bar-b { padding-bottom: 10px; }
 body.has-nav .sch-list { padding-bottom: calc(var(--nav-space) + 12px); }
 

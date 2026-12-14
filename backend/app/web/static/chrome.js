@@ -22,23 +22,22 @@
     return 'в ' + Zo.weekdayIn(date) + ' в ' + time;
   }
 
-  function statusNodes(data, onBack) {
+  function statusNodes(data) {
     var day = data.day, nodes = [];
-    if (day.state === 'locked') nodes.push(h('span', null, 'Откроется ' + when(day.opens_at)));
+    if (day.state === 'locked') {
+      /* время открытия уже показано в карточке с песочными часами */
+    }
     else if (day.state === 'off') nodes.push(h('span', null, 'Пар нет'));
     else if (day.state === 'unpublished') nodes.push(h('span', null, 'Ещё не опубликовано'));
     else if (day.date === Zo.today()) {
       var p = progress(day);
-      if (p.now) nodes.push(h('span', { class: 'live' }, 'Идёт ' + p.now.number + ' пара · до ' + p.now.end));
-      else if (p.next && p.next.number > 1) nodes.push(h('span', null, 'Перерыв · ' + p.next.number + ' пара в ' + p.next.start));
+      if (p.now) nodes.push(h('span', { class: 'live' }, 'Идёт ' + p.now.number + ' пара, до ' + p.now.end));
+      else if (p.next && p.next.number > 1) nodes.push(h('span', null, 'Перерыв, ' + p.next.number + ' пара в ' + p.next.start));
       else if (p.next) nodes.push(h('span', null, 'Начало в ' + p.next.start));
       else nodes.push(h('span', null, 'Пары закончились'));
     } else nodes.push(h('span', null, day.date < Zo.today() ? 'Прошедший день' : 'Впереди'));
     if (day.date === data.current_day && data.next_opens_at && day.date !== Zo.today()) {
       nodes.push(h('span', null, 'Дальше ' + when(data.next_opens_at)));
-    }
-    if (day.date !== data.current_day) {
-      nodes.push(h('button', { class: 'back', onclick: onBack }, 'К ' + Zo.weekdayTo(data.current_day)));
     }
     return nodes;
   }
@@ -64,58 +63,44 @@
 
   function header(data, save, on) {
     var day = data.day;
+    var isOpen = day.state === 'open' && day.students.length > 0;
+    var subParts = [Zo.dayLabel(day.date), counts(day), data.group ? ', ' + data.group : null];
+    var status = statusNodes(data);
     return h('header', { class: 'top' },
       h('div', { class: 'head-main' },
         h('div', { class: 'head-row' },
           h('h1', null, Zo.weekday(day.date)),
           h('div', { class: 'head-actions' },
-            h('span', { class: 'grp' }, data.group),
-            data.day.state === 'open' && day.students.length
-              ? h('button', { class: 'icon-btn', 'aria-label': 'Отправить куратору', onclick: on.send }, Zo.icon('send')) : null,
+            isOpen ? h('span', { class: 'save', 'data-s': save, role: 'status' },
+              save === 'offline' ? 'Нет связи' : save === 'saving' ? 'Сохраняю' : 'Сохранено') : null,
+            isOpen ? h('button', { class: 'icon-btn', 'aria-label': 'Отправить куратору', onclick: on.send }, Zo.icon('send')) : null,
             h('button', { class: 'icon-btn', 'aria-label': 'Список группы', onclick: on.roster }, Zo.icon('users')))),
-        h('div', { class: 'sub' }, Zo.dayLabel(day.date), counts(day))),
-      h('div', { class: 'status' },
-        h('span', { class: 'save', 'data-s': save, role: 'status' },
-          save === 'offline' ? 'Нет связи' : save === 'saving' ? 'Сохраняю' : 'Сохранено'),
-        statusNodes(data, on.back)),
+        h('div', { class: 'sub-row' },
+          h('div', { class: 'sub' }, subParts),
+          day.date !== data.current_day ? h('button', { class: 'pill', onclick: on.back }, 'Сегодня') : null)),
+      status.length ? h('div', { class: 'status' }, status) : null,
       h('nav', { class: 'strip', 'aria-label': 'Дни недели' },
         h('button', { class: 'arrow', 'aria-label': 'Прошлая неделя', onclick: function () { on.week(-7); } }, Zo.icon('left')),
         h('div', { class: 'days' }, data.week.map(function (entry) { return chip(entry, day.date, on.pick); })),
         h('button', { class: 'arrow', 'aria-label': 'Следующая неделя', onclick: function () { on.week(7); } }, Zo.icon('right'))));
   }
 
-  /** Строка над панелью: какая пара выбрана, чтобы «Остальным П» не ударило по всему дню. */
-  function scope(pair, on) {
-    var detail = [pair.teacher || 'преподаватель не указан на сайте', pair.room ? 'ауд. ' + pair.room : null].filter(Boolean).join(' · ');
-    return h('div', { class: 'scope' },
-      h('b', { class: 'no' }, pair.number),
-      h('button', { class: 'scope-text', onclick: on.open, 'aria-label': 'Подробнее о паре' },
-        h('span', { class: 'k' }, pair.number + ' пара · ' + pair.start + '–' + pair.end),
-        h('span', { class: 't' }, pair.title),
-        h('span', { class: 'm' }, detail)),
-      h('button', { class: 'icon-btn', 'aria-label': 'Снять выбор пары', onclick: on.clear }, Zo.icon('x')));
-  }
-
   function bar(stats, mode, on) {
     var left = stats.total - stats.marked;
-    var share = stats.total ? Math.round(stats.marked / stats.total * 100) : 0;
-    var sub = left ? 'осталось ' + left : ('Пропусков: ' + stats.absent);
+    var restMode = mode === 'absent' ? 'present' : 'absent';
     function seg(value, letter, label) {
       return h('button', { class: 'seg ' + (value === 'present' ? 'p' : 'n'), role: 'radio', 'aria-label': label,
         'aria-checked': mode === value ? 'true' : 'false', onclick: function () { on.mode(value); } }, letter);
     }
     return h('footer', { class: 'bar-b' },
-      h('div', { class: 'prog' },
-        h('div', { class: 'num' }, stats.marked, h('span', null, ' из ' + stats.total)),
-        h('div', { class: 'track' }, h('i', { class: share === 100 ? 'full' : '', style: 'transform:scaleX(' + share / 100 + ')' })),
-        h('div', { class: 'sub' }, sub)),
-      left ? h('div', { class: 'seg-group', role: 'radiogroup', 'aria-label': 'Чем заполнить остальных' },
+      left ? h('div', { class: 'seg-group', role: 'radiogroup', 'aria-label': 'Кисть отметки' },
         seg('present', 'П', 'Присутствуют'), seg('absent', 'Н', 'Отсутствуют')) : null,
+      left && on.copyPrev ? h('button', { class: 'btn ghost copy-prev', onclick: on.copyPrev }, 'С прошлой') : null,
       left
-        ? h('button', { class: 'btn fill ' + (mode === 'absent' ? 'n' : 'p'), onclick: on.fill }, 'Остальным ' + (mode === 'absent' ? 'Н' : 'П'))
+        ? h('button', { class: 'btn fill ' + (restMode === 'absent' ? 'n' : 'p'), onclick: on.fill }, 'Остальным ' + (restMode === 'absent' ? 'Н' : 'П'))
         : on.scoped
-          ? h('button', { class: 'btn', disabled: true }, 'Пара отмечена')
-          : h('button', { class: 'btn send', onclick: on.send }, Zo.icon('send'), 'Отправить куратору'));
+          ? h('button', { class: 'btn full-w', disabled: true }, 'Пара отмечена')
+          : h('button', { class: 'btn send full-w', onclick: on.send }, Zo.icon('send'), 'Отправить куратору'));
   }
 
   function card(icon, title, text, button) {
@@ -156,5 +141,5 @@
         denied ? null : h('button', { class: 'btn', onclick: onRetry }, 'Повторить')));
   }
 
-  Zo.chrome = { header: header, scope: scope, bar: bar, placeholder: placeholder, failure: failure, progress: progress };
+  Zo.chrome = { header: header, bar: bar, placeholder: placeholder, failure: failure, progress: progress };
 })();
