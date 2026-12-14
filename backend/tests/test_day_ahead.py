@@ -76,7 +76,7 @@ async def test_tomorrow_goes_out_when_todays_lessons_end(
     await bot.tick()
     await bot.tick()
     assert telegram.kinds() == ["photo"]  # once
-    assert telegram.captions[0].startswith("📅 Завтра · вторник")
+    assert telegram.captions[0].startswith("📅 <b>Завтра</b>, вторник")
     assert _posted_days(ahead_config) == [TUESDAY]
 
 
@@ -88,13 +88,13 @@ async def test_a_full_day_cycle(
     await bot.tick()
     assert telegram.kinds() == ["photo", "pin", "photo"]  # the week, then Monday
     monday_photo = telegram.calls[2][1]
-    assert telegram.captions[1].startswith("📅 Завтра · понедельник")
+    assert telegram.captions[1].startswith("📅 <b>Завтра</b>, понедельник")
 
     at(MONDAY, "00:01")
     await bot.tick()
     assert telegram.calls[3:] == [("edit", monday_photo)]  # "Сегодня" now, in place
     picture = await bot.pictures.today(MONDAY, force=True)
-    assert picture is not None and picture.caption.startswith("📅 Сегодня · понедельник")
+    assert picture is not None and picture.caption.startswith("📅 <b>Сегодня</b>, понедельник")
 
     at(MONDAY, "08:00")
     await bot.tick()
@@ -103,7 +103,7 @@ async def test_a_full_day_cycle(
     at(MONDAY, _end(ahead_config, MONDAY))
     await bot.tick()
     assert telegram.calls[4:] == [("photo", telegram.calls[4][1]), ("delete", monday_photo)]
-    assert telegram.captions[-1].startswith("📅 Завтра · вторник")
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, вторник")
     assert _posted_days(ahead_config) == [TUESDAY]
 
 
@@ -114,7 +114,7 @@ async def test_a_restart_in_the_evening_still_posts_tomorrow(
     save_demo(ahead_config, MONDAY)
     await bot.tick()
     assert telegram.captions == [telegram.captions[0]]
-    assert telegram.captions[0].startswith("📅 Завтра · вторник")
+    assert telegram.captions[0].startswith("📅 <b>Завтра</b>, вторник")
 
 
 async def test_sunday_is_never_posted(
@@ -149,7 +149,7 @@ async def test_go_in_the_evening_shows_tomorrow(
     at(MONDAY, "19:30")
     save_demo(ahead_config, MONDAY)
     assert await bot.go(CHAT, None) is None
-    assert telegram.captions[-1].startswith("📅 Завтра · вторник")
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, вторник")
 
     await bot.tick()
     assert telegram.kinds() == ["photo", "pin", "photo"]  # the week and Tuesday, nothing twice
@@ -162,7 +162,7 @@ async def test_go_during_the_lessons_shows_today_until_they_end(
     at(TUESDAY, "08:00")
     save_demo(ahead_config, TUESDAY)
     await bot.go(CHAT, None)
-    assert telegram.captions[-1].startswith("📅 Сегодня · вторник")
+    assert telegram.captions[-1].startswith("📅 <b>Сегодня</b>, вторник")
     today_photo = telegram.calls[-1][1]
 
     await bot.tick()
@@ -170,6 +170,6 @@ async def test_go_during_the_lessons_shows_today_until_they_end(
 
     at(TUESDAY, _end(ahead_config, TUESDAY))
     await bot.tick()
-    assert telegram.captions[-1].startswith("📅 Завтра · среда")
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, среда")
     assert ("delete", today_photo) in telegram.calls
     assert _posted_days(ahead_config) == [WEDNESDAY]

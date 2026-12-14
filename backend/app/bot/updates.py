@@ -109,6 +109,7 @@ class Updater:
                     InputMediaPhoto(
                         media=BufferedInputFile(current.png, "schedule.png"),
                         caption=current.caption,
+                        parse_mode="HTML",
                     ),
                     chat_id=target.chat,
                     message_id=message.message_id,

@@ -30,7 +30,7 @@ MONDAY = dt.date(2026, 9, 28)
 TUESDAY = dt.date(2026, 9, 29)
 GROUP = "ОККИПд-307"
 TEACHER = "Радонежская Нина Владиславовна"
-SENTENCE = f"Пересдача по предмету Компьютерные сети у {TEACHER} в аудитории 308"
+SENTENCE = f"Компьютерные сети (ауд. 308, {TEACHER})"
 
 
 def _at(day: dt.date, clock: str) -> dt.datetime:
@@ -112,13 +112,16 @@ def test_the_sentence_follows_the_template_exactly() -> None:
 
 def test_missing_teacher_or_room_is_said_not_dropped() -> None:
     assert texts.format_retake("X", None, "308") == (
-        "Пересдача по предмету X, преподаватель не указан на сайте, в аудитории 308"
+        "X (ауд. 308, преподаватель не указан)"
     )
     assert texts.format_retake("X", "Иванов И. И.", None) == (
-        "Пересдача по предмету X, у Иванов И. И., аудитория не указана"
+        "X (ауд. не указана, Иванов И. И.)"
     )
     assert texts.format_retake("X", "  ", "") == (
-        "Пересдача по предмету X, преподаватель не указан на сайте, аудитория не указана"
+        "X (ауд. не указана, преподаватель не указан)"
+    )
+    assert texts.format_retake("X", "Иванов И. И.", "спортзал") == (
+        "X (спортзал, Иванов И. И.)"
     )
 
 
@@ -180,7 +183,7 @@ async def test_the_week_shows_the_day_off_and_the_retake_apart(
     page = picture.png.decode("utf-8")
     assert texts.NO_LESSONS in page and texts.RETAKE_TAG in page
     assert "Компьютерные сети" in page  # the subject, on the picture
-    assert "🔁 Вт, 29 сен · 15:30–17:00 — " + SENTENCE in picture.caption  # and as text
+    assert f"🔁 <b>Пересдача, вт 29 сен, 15:30-17:00</b>\n{SENTENCE}" in picture.caption  # and as text
 
 
 async def test_on_the_week_picture_the_retake_is_the_subject_and_the_room_and_the_caption_has_it_all(
@@ -258,7 +261,7 @@ async def test_the_day_picture_of_a_retake_day_says_day_off(
     assert "Компьютерные сети" in body and TEACHER in body
     assert '<div class="place"><div class="num">308</div>' in body
     assert "Пересдача по предмету" not in body  # the full sentence is the caption's
-    assert "🔁 15:30–17:00 — " + SENTENCE in picture.caption
+    assert f"🔁 <b>Пересдача, 15:30-17:00</b>\n{SENTENCE}" in picture.caption
     assert picture.last_end is None  # nothing of the group's to wait for
 
 
@@ -278,12 +281,14 @@ async def test_site_text_in_a_retake_is_escaped(bot_config: AppConfig, at: Clock
 
 
 def test_notes_beyond_the_caption_limit_are_counted_not_lost() -> None:
-    notes = [texts.retake_note("Пересдача по предмету " + "я" * 90, "08:30", "10:00") for _ in range(20)]
+    notes = [texts.retake_note("Предмет " + "я" * 90, "08:30", "10:00") for _ in range(20)]
 
-    caption = texts.with_notes("📅 Расписание на неделю", notes)
+    caption = texts.with_notes("📅 <b>Неделя: 28 сентября - 3 октября</b>", notes)
 
     assert len(caption) <= texts.CAPTION_LIMIT
-    assert caption.splitlines()[-1].startswith("…и ещё ")
+    assert caption.splitlines()[-1].startswith("...и ещё ")
+    assert caption.count("<b>") == caption.count("</b>")
+    assert "·" not in caption and "—" not in caption
     assert texts.with_notes("подпись", []) == "подпись"
 
 
@@ -356,8 +361,8 @@ def test_a_new_retake_is_announced_as_a_retake_not_as_a_lesson() -> None:
     event = build_event(drafts[0].model_dump(), id=1, detected_at=_at(SUNDAY, "12:00"))
     assert isinstance(event, Added)
     message = texts.format_changes([event])[0]
-    assert "🔁 <b>" + SENTENCE + "</b>" in message
-    assert "Добавлена" not in message
+    assert f"🔁 <b>Новая пересдача:</b> Компьютерные сети\n15:30-17:00, ауд. 308, {TEACHER}" in message
+    assert "Новая пара" not in message
 
 
 def test_an_ordinary_lesson_event_is_not_marked_as_a_retake() -> None:
@@ -393,10 +398,10 @@ def test_every_change_of_a_retake_says_retake() -> None:
     text = "\n".join(texts.format_changes(_events(True)))
 
     for phrase in (
-        "Пересдача перенесена",
-        "Пересдача: другая аудитория",
-        "Пересдача отменена",
-        "Пересдача: другой преподаватель",
+        "Перенос пересдачи:",
+        "Другая аудитория (пересдача):",
+        "Отмена пересдачи:",
+        "Другой преподаватель (пересдача):",
     ):
         assert phrase in text
 
@@ -404,8 +409,8 @@ def test_every_change_of_a_retake_says_retake() -> None:
 def test_changes_of_ordinary_lessons_keep_their_wording() -> None:
     text = "\n".join(texts.format_changes(_events(False)))
 
-    assert "Пересдача" not in text
-    for phrase in ("Перенос", "Другая аудитория", "Отменена", "Другой преподаватель"):
+    assert "пересдача" not in text.lower()
+    for phrase in ("Перенос:", "Другая аудитория:", "Отмена:", "Другой преподаватель:"):
         assert phrase in text
 
 

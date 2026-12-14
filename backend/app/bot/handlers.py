@@ -15,6 +15,7 @@ group that a stranger adds the bot to is left at once, unless the group is liste
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 
 from aiogram import Bot, F, Router
@@ -29,7 +30,7 @@ from app.parsing.curator import parse_room_notice
 
 logger = logging.getLogger(__name__)
 
-NOT_A_GROUP = "Добавьте меня в группу и напишите /go там."
+NOT_A_GROUP = "Добавь меня в чат группы и напиши там /go."
 
 _DELETE_TRIES = 3
 _DELETE_PAUSE = 2.0
@@ -78,9 +79,9 @@ async def stop(message: Message, service: BotService) -> None:
     if not _is_trusted(message, service):
         return
     if service.remove_target(str(message.chat.id)):
-        await message.answer("Больше не пишу в этот чат. Вернуть: /go.", disable_notification=True)
+        await message.answer("Ок, больше сюда не пишу. Вернуть можно через /go.", disable_notification=True)
     else:
-        await message.answer("Сюда я и не пишу. Начать: /go.", disable_notification=True)
+        await message.answer("Я сюда и так не пишу. Запустить можно через /go.", disable_notification=True)
 
 
 async def update(message: Message, service: BotService) -> None:
@@ -100,7 +101,7 @@ async def delete_reply(message: Message, service: BotService, bot: Bot) -> None:
     replied = message.reply_to_message
     if replied is None or replied.from_user is None or replied.from_user.id != bot.id:
         await message.answer(
-            "Ответьте командой /del на сообщение бота, которое надо удалить.",
+            "Ответь командой /del именно на моё сообщение, которое нужно удалить.",
             disable_notification=True,
         )
         return
@@ -108,7 +109,10 @@ async def delete_reply(message: Message, service: BotService, bot: Bot) -> None:
         await service.remove_message(str(message.chat.id), replied.message_id)
     except errors.TELEGRAM_ERRORS as error:
         logger.warning("Не удалось удалить сообщение %d по /del: %s", replied.message_id, error)
-        await message.answer(f"Не вышло удалить: {error}", disable_notification=True)
+        await message.answer(
+            f"Не получилось удалить: {html.escape(str(error), quote=False)}",
+            disable_notification=True,
+        )
         return
     try:
         await message.delete()

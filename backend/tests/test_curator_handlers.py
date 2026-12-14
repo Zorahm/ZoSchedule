@@ -175,7 +175,7 @@ async def test_a_notice_that_finds_no_lesson_is_answered_to_the_curator(
     await dispatcher.feed_update(telegram.bot, _said("в 09.00 у ОККИПд-307 пара в 314 аудитории"))
 
     [answer] = telegram.texts
-    assert "Не нашёл пару в 09:00" in answer and "не менял" in answer
+    assert "Не нашёл у ОККИПд-307 пару на 09:00" in answer and "ничего не менял" in answer
     assert telegram.silent == [True]
     assert _snapshots(curator_config) == before
 

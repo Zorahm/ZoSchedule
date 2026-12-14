@@ -94,7 +94,7 @@ async def test_a_change_is_announced_in_every_group(
     assert await two_groups.announce_changes() == 0
 
     assert sorted(telegram.chats) == [FIRST, SECOND]
-    assert all("Изменения в расписании" in text for text in telegram.texts)
+    assert all("Поменялось расписание" in text for text in telegram.texts)
 
 
 async def test_a_new_group_does_not_get_the_old_changes_as_news(

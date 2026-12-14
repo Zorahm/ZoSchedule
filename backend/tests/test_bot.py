@@ -92,12 +92,14 @@ def _events() -> list[Moved | Cancelled | Added | TeacherChanged]:
 
 def test_change_message_describes_every_kind() -> None:
     (message,) = texts.format_changes(_events())
-    assert message.count("Среда, 30 сентября") == 1  # one day header for all four
-    assert "Перенос</b>: Физика" in message
-    assert "Было: 10:20–11:50, ауд. 112" in message and "Стало: 12:10–13:40, ауд. 205" in message
-    assert "Отменена</b>: Химия (13:50)" in message
-    assert "Добавлена</b>: Философия" in message and "15:30–17:00 · ауд. 210 · Кузнецов А. А." in message
-    assert "Было: не указан на сайте" in message and "Стало: Орлов П. П." in message
+    assert message.count("<b>Среда, 30 сентября</b>") == 1  # one day header for all four
+    assert "<blockquote>" in message and message.endswith("</blockquote>")
+    assert "Перенос:</b> Физика" in message
+    assert "<s>10:20-11:50, ауд. 112</s> → <b>12:10-13:40, ауд. 205</b>" in message
+    assert "Отмена:</b> Химия (13:50)" in message
+    assert "Новая пара:</b> Философия\n15:30-17:00, ауд. 210, Кузнецов А. А." in message
+    assert "<s>не указан на сайте</s> → <b>Орлов П. П.</b>" in message
+    assert "·" not in message and "—" not in message
 
 
 def test_room_only_change_says_so_and_names_the_time() -> None:
@@ -112,9 +114,9 @@ def test_room_only_change_says_so_and_names_the_time() -> None:
         to_room="205",
     )
     (message,) = texts.format_changes([event])
-    assert "Другая аудитория</b>: Физика (10:20)" in message
-    assert "Было: ауд. 112" in message and "Стало: ауд. 205" in message
-    assert "10:20–11:50" not in message  # the time did not change, so it is not a was/now
+    assert "Другая аудитория:</b> Физика (10:20)" in message
+    assert "<s>ауд. 112</s> → <b>ауд. 205</b>" in message
+    assert "10:20-11:50" not in message  # the time did not change, so it is not a was/now
 
 
 def test_noop_moved_event_never_renders_blank_was_now() -> None:
@@ -129,8 +131,8 @@ def test_noop_moved_event_never_renders_blank_was_now() -> None:
         to_room=None,
     )
     (message,) = texts.format_changes([event])
-    assert "Было: \n" not in message and not message.endswith("Стало: ")
-    assert "10:20–11:50, аудитория не указана" in message
+    assert "<s></s>" not in message
+    assert "<s>10:20-11:50, аудитория не указана</s> → <b>10:20-11:50, аудитория не указана</b>" in message
 
 
 def test_changes_of_different_days_get_their_own_headers() -> None:
@@ -167,7 +169,28 @@ def test_long_batch_splits_between_events() -> None:
     assert len(messages) > 1
     assert all(len(message) <= 4096 for message in messages)
     assert all(message.startswith(texts.CHANGES_TITLE) for message in messages)
-    assert all("📅" in message for message in messages)  # a continuation still names its day
+    assert all("<b>Среда, 30 сентября</b>" in message for message in messages)  # a continuation still names its day
+    for message in messages:
+        assert message.count("<blockquote>") == message.count("</blockquote>") == 1
+        assert message.count("<b>") == message.count("</b>")
+        assert message.count("<s>") == message.count("</s>")
+
+
+def test_captions_use_html_and_hyphens_without_interpunct_or_emdash() -> None:
+    today = dt.date(2026, 12, 14)
+    week_same = texts.week_caption(dt.date(2026, 12, 14), dt.date(2026, 12, 19))
+    week_cross = texts.week_caption(dt.date(2026, 9, 28), dt.date(2026, 10, 3))
+    cap_today = texts.day_caption(today, today)
+    cap_tomorrow = texts.day_caption(today + dt.timedelta(days=1), today)
+    cap_other = texts.day_caption(today + dt.timedelta(days=2), today)
+
+    assert week_same == "📅 <b>Неделя: 14-19 декабря</b>"
+    assert week_cross == "📅 <b>Неделя: 28 сентября - 3 октября</b>"
+    assert cap_today == "📅 <b>Сегодня</b>, понедельник, 14 декабря"
+    assert cap_tomorrow == "📅 <b>Завтра</b>, вторник, 15 декабря"
+    assert cap_other == "📅 <b>Среда</b>, 16 декабря"
+    for item in (week_same, week_cross, cap_today, cap_tomorrow, cap_other):
+        assert "·" not in item and "—" not in item and "–" not in item
 
 
 @pytest.mark.parametrize(
@@ -457,7 +480,7 @@ async def test_new_changes_are_announced_once_and_pictures_redrawn(
 
     assert await bot.announce_changes() == 4
     assert await bot.announce_changes() == 0  # nothing new the second time
-    assert len(telegram.texts) == 1 and "Изменения в расписании" in telegram.texts[0]
+    assert len(telegram.texts) == 1 and "Поменялось расписание" in telegram.texts[0]
 
     assert await bot.sync_pictures() == 2  # the week and today both changed
     assert telegram.kinds().count("edit") == 2
@@ -893,7 +916,7 @@ async def test_update_reports_a_failed_run_and_keeps_the_last_snapshot(
 
     reply = await bot.update()
 
-    assert "Не удалось" in reply and "down" in reply
+    assert "Не вышло" in reply and "down" in reply
 
 
 async def test_update_without_a_schedule_service_says_it_is_off(

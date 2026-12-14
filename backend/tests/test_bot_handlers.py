@@ -110,8 +110,8 @@ async def test_go_by_an_admin_posts_the_week_then_the_day(
     await dispatcher.feed_update(telegram.bot, _go(thread=2))
 
     assert telegram.kinds() == ["photo", "pin", "photo", "delete"]  # week, pin, day, own command
-    assert telegram.captions[0].startswith("📅 Расписание на неделю")
-    assert telegram.captions[1].startswith("📅 Сегодня · вторник")
+    assert telegram.captions[0].startswith("📅 <b>Неделя:")
+    assert telegram.captions[1].startswith("📅 <b>Сегодня</b>, вторник")
     assert set(telegram.threads) == {2}  # everything went into the topic
     assert telegram.calls[-1] == ("delete", 900)  # the /go message itself was removed
 
@@ -189,7 +189,7 @@ async def test_go_in_the_evening_shows_tomorrow(
 
     await dispatcher.feed_update(telegram.bot, _go())
 
-    assert telegram.captions[1].startswith("📅 Завтра · среда")
+    assert telegram.captions[1].startswith("📅 <b>Завтра</b>, среда")
 
 
 async def test_go_skips_a_day_off_and_takes_the_next_working_day(
@@ -200,7 +200,7 @@ async def test_go_skips_a_day_off_and_takes_the_next_working_day(
 
     await dispatcher.feed_update(telegram.bot, _go())
 
-    assert telegram.captions[1].startswith("📅 Завтра · понедельник")  # Sunday has no lessons
+    assert telegram.captions[1].startswith("📅 <b>Завтра</b>, понедельник")  # Sunday has no lessons
 
 
 async def test_go_in_a_private_chat_explains_itself_to_a_trusted_person(
@@ -284,7 +284,7 @@ async def test_stop_in_a_group_the_bot_does_not_post_to_says_so(
 ) -> None:
     await dispatcher.feed_update(telegram.bot, _go(text="/stop"))
 
-    assert telegram.texts and "Начать: /go" in telegram.texts[0]
+    assert telegram.texts and "Запустить можно через /go" in telegram.texts[0]
 
 
 async def test_a_stranger_cannot_stop_the_bot(
@@ -502,7 +502,7 @@ async def test_go_without_any_schedule_says_so(
 ) -> None:
     at(TUESDAY, "10:00")
     await dispatcher.feed_update(telegram.bot, _go())
-    assert telegram.texts and "нет расписания" in telegram.texts[0]
+    assert telegram.texts and "не загрузилось" in telegram.texts[0]
 
 
 async def test_go_works_even_if_the_command_cannot_be_deleted(

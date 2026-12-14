@@ -49,12 +49,12 @@ STRIP_OFF = "выходной"
 STRIP_EXAM = "экзамен"
 STRIP_ZACHET = "зачёт"
 STRIP_UNPUBLISHED = "нет данных"
-CHANGES_TITLE = "🔔 <b>Изменения в расписании</b>"
+CHANGES_TITLE = "🔔 <b>Поменялось расписание</b>"
 
 # Telegram rejects messages over 4096 characters; keep a margin for the tags.
 MESSAGE_LIMIT = 3800
 CAPTION_LIMIT = 1024
-_MORE_NOTES = "…и ещё {}"
+_MORE_NOTES = "...и ещё {}"
 
 _KIND_LABELS = {
     "лекция": "Лекция",
@@ -138,24 +138,20 @@ def kind_short(kind: str) -> str:
 
 
 def format_retake(title: str, teacher: str | None, room: str | None) -> str:
-    """"Пересдача по предмету {предмет} у {препод} в аудитории {аудитория}".
+    """"Компьютерные сети (ауд. 308, Радонежская Н. В.)".
 
     Plain text: escape it for whatever it is put into. A missing value is said
     outright rather than left out, as everywhere else in the bot.
     """
-    known_teacher = teacher.strip() if teacher else ""
-    known_room = room.strip() if room else ""
-    who = f"у {known_teacher}" if known_teacher else f"преподаватель {TEACHER_UNKNOWN}"
-    where = f"в аудитории {known_room}" if known_room else "аудитория не указана"
-    # The template as asked when everything is known; commas keep the gaps readable.
-    sep = " " if known_teacher and known_room else ", "
-    return f"Пересдача по предмету {title.strip()}{sep}{who}{sep}{where}"
+    who = teacher.strip() if teacher and teacher.strip() else "преподаватель не указан"
+    where = format_room(room) or "ауд. не указана"
+    return f"{title.strip()} ({where}, {who})"
 
 
 def retake_note(sentence: str, start: str, end: str, day: dt.date | None = None) -> str:
-    """One caption line (HTML) about a retake; `day` only when the picture spans several."""
-    when = f"{WEEKDAYS_SHORT[day.weekday()]}, {date_short(day)} · " if day else ""
-    return f"🔁 {when}{start}–{end} — {_esc(sentence)}"
+    """One caption block (HTML) about a retake; `day` only when the picture spans several."""
+    when = f"{WEEKDAYS_SHORT[day.weekday()].lower()} {date_short(day)}, " if day else ""
+    return f"🔁 <b>Пересдача, {when}{start}-{end}</b>\n{_esc(sentence)}"
 
 
 def with_notes(caption: str, notes: Sequence[str]) -> str:
@@ -196,11 +192,11 @@ def date_short(day: dt.date) -> str:
     return f"{day.day} {MONTHS_SHORT[day.month - 1]}"
 
 
-def range_long(start: dt.date, end: dt.date) -> str:
+def range_long(start: dt.date, end: dt.date, *, dash: str = "–") -> str:
     """«28 сентября – 3 октября», or «5–10 октября» inside one month."""
     if start.month == end.month:
-        return f"{start.day}–{end.day} {MONTHS_GENITIVE[end.month - 1]}"
-    return f"{date_long(start)} – {date_long(end)}"
+        return f"{start.day}{dash}{end.day} {MONTHS_GENITIVE[end.month - 1]}"
+    return f"{date_long(start)} {dash} {date_long(end)}"
 
 
 def plural(count: int, forms: tuple[str, str, str]) -> str:
@@ -227,7 +223,7 @@ def _esc(value: str | None) -> str:
 
 
 def _times(label: str) -> str:
-    return label.replace("-", "–")
+    return label.replace("–", "-").replace("—", "-")
 
 
 def _start(label: str) -> str:
@@ -240,10 +236,6 @@ def _teacher(value: str | None) -> str:
 
 def _room_or_none(room: str | None) -> str:
     return _esc(format_room(room)) or "аудитория не указана"
-
-
-def _was_now(was: str, now: str) -> str:
-    return f"      Было: {was}\n      Стало: {now}"
 
 
 def _norm_opt(value: str | None) -> str | None:
@@ -276,30 +268,28 @@ def _describe(event: ChangeEvent) -> str:
             now.extend((_times(to_time), _room_or_none(to_room)))
         if event.retake:
             head = (
-                "🔄 <b>Пересдача перенесена</b>"
+                "🔄 <b>Перенос пересдачи:</b>"
                 if time_changed
-                else "🚪 <b>Пересдача: другая аудитория</b>"
+                else "🚪 <b>Другая аудитория (пересдача):</b>"
             )
         else:
-            head = "🔄 <b>Перенос</b>" if time_changed else "🚪 <b>Другая аудитория</b>"
+            head = "🔄 <b>Перенос:</b>" if time_changed else "🚪 <b>Другая аудитория:</b>"
         # Without a time change the lesson is identified by its time instead.
         suffix = "" if time_changed else f" ({_start(to_time)})"
-        return f"{head}: {title}{suffix}\n{_was_now(', '.join(was), ', '.join(now))}"
+        return f"{head} {title}{suffix}\n<s>{', '.join(was)}</s> → <b>{', '.join(now)}</b>"
     if isinstance(event, Cancelled):
-        label = "Пересдача отменена" if event.retake else "Отменена"
-        return f"❌ <b>{label}</b>: {title} ({_start(event.at_time)})"
-    if isinstance(event, Added) and event.retake:
-        sentence = format_retake(event.discipline, event.teacher, event.room)
-        return f"🔁 <b>{_esc(sentence)}</b>\n      {_times(event.at_time)}"
+        label = "Отмена пересдачи" if event.retake else "Отмена"
+        return f"❌ <b>{label}:</b> {title} ({_start(event.at_time)})"
     if isinstance(event, Added):
         details = [_times(event.at_time), format_room(event.room), event.teacher]
-        line = " · ".join(_esc(part) for part in details if part)
-        return f"➕ <b>Добавлена</b>: {title}\n      {line}"
+        line = ", ".join(_esc(part) for part in details if part)
+        head = "🔁 <b>Новая пересдача:</b>" if event.retake else "➕ <b>Новая пара:</b>"
+        return f"{head} {title}\n{line}" if line else f"{head} {title}"
     if isinstance(event, TeacherChanged):
-        label = "Пересдача: другой преподаватель" if event.retake else "Другой преподаватель"
+        label = "Другой преподаватель (пересдача)" if event.retake else "Другой преподаватель"
         return (
-            f"👤 <b>{label}</b>: {title} ({_start(event.at_time)})\n"
-            f"{_was_now(_teacher(event.from_teacher), _teacher(event.to_teacher))}"
+            f"👤 <b>{label}:</b> {title} ({_start(event.at_time)})\n"
+            f"<s>{_teacher(event.from_teacher)}</s> → <b>{_teacher(event.to_teacher)}</b>"
         )
     unreachable: object = event
     raise TypeError(f"Неизвестный вид события: {unreachable!r}")
@@ -311,15 +301,15 @@ def _sort_key(event: ChangeEvent) -> tuple[dt.date, str, str]:
 
 
 def _day_header(day: dt.date) -> str:
-    return f"📅 <b>{weekday_ru(day)}, {date_long(day)}</b>"
+    return f"<b>{weekday_ru(day)}, {date_long(day)}</b>"
 
 
 def format_changes(events: Sequence[ChangeEvent]) -> list[str]:
     """Change messages ready to send. Empty input gives no messages.
 
-    Events are grouped under their day. One message normally; a long batch is
-    split on event boundaries, and the day header is repeated on the next
-    message so nothing is left without a date.
+    Events are grouped under their day inside a blockquote. One message normally;
+    a long batch is split on event boundaries, repeating the day header and
+    closing/reopening the blockquote so every message is valid HTML.
     """
     if not events:
         return []
@@ -327,29 +317,50 @@ def format_changes(events: Sequence[ChangeEvent]) -> list[str]:
     messages: list[str] = []
     current = CHANGES_TITLE
     last_day: dt.date | None = None
+    in_quote = False
     for event in sorted(events, key=_sort_key):
         block = _describe(event)
-        header = _day_header(event.date) if event.date != last_day else None
-        needed = len(block) + (len(header) + 2 if header else 0) + 2
-        if len(current) + needed > MESSAGE_LIMIT:
-            messages.append(current)
-            current = CHANGES_TITLE
-            header = _day_header(event.date)
-        if header:
-            current += "\n\n" + header
-        current += "\n\n" + block
-        last_day = event.date
+        if event.date != last_day:
+            day_open = f"{_day_header(event.date)}\n<blockquote>"
+            close_len = len("</blockquote>") if in_quote else 0
+            needed = close_len + 2 + len(day_open) + len(block) + len("</blockquote>")
+            if len(current) + needed > MESSAGE_LIMIT:
+                if in_quote:
+                    current += "</blockquote>"
+                messages.append(current)
+                current = CHANGES_TITLE
+                in_quote = False
+            elif in_quote:
+                current += "</blockquote>"
+                in_quote = False
+            current += "\n\n" + day_open + block
+            in_quote = True
+            last_day = event.date
+        else:
+            needed = 2 + len(block) + len("</blockquote>")
+            if len(current) + needed > MESSAGE_LIMIT:
+                current += "</blockquote>"
+                messages.append(current)
+                current = f"{CHANGES_TITLE}\n\n{_day_header(event.date)}\n<blockquote>{block}"
+                in_quote = True
+            else:
+                current += "\n\n" + block
+    if in_quote:
+        current += "</blockquote>"
     messages.append(current)
     return messages
 
 
 def week_caption(start: dt.date, end: dt.date) -> str:
-    return f"📅 Расписание на неделю · {range_long(start, end)}"
+    return f"📅 <b>Неделя: {range_long(start, end, dash='-')}</b>"
 
 
 def day_caption(day: dt.date, today: dt.date) -> str:
-    """"Сегодня" / "Завтра" / a plain day label: /go may show a day other than today."""
+    """"Сегодня" / "Завтра" / capitalized weekday: /go may show a day other than today."""
     weekday = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
     delta = (day - today).days
-    lead = "Сегодня" if delta == 0 else "Завтра" if delta == 1 else "Расписание на день"
-    return f"📅 {lead} · {weekday[day.weekday()]}, {date_long(day)}"
+    if delta == 0:
+        return f"📅 <b>Сегодня</b>, {weekday[day.weekday()]}, {date_long(day)}"
+    if delta == 1:
+        return f"📅 <b>Завтра</b>, {weekday[day.weekday()]}, {date_long(day)}"
+    return f"📅 <b>{weekday_ru(day)}</b>, {date_long(day)}"

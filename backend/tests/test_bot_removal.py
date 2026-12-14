@@ -230,7 +230,7 @@ async def test_del_without_a_bot_message_to_point_at_explains_itself(
 ) -> None:
     await dispatcher.feed_update(telegram.bot, update)
 
-    assert telegram.kinds() == ["message"] and "Ответьте" in telegram.texts[0]
+    assert telegram.kinds() == ["message"] and "Ответь" in telegram.texts[0]
 
 
 async def test_del_that_telegram_refuses_is_reported_and_keeps_the_command(
@@ -243,7 +243,7 @@ async def test_del_that_telegram_refuses_is_reported_and_keeps_the_command(
 
     await dispatcher.feed_update(telegram.bot, _del(replying_to=4321))
 
-    assert telegram.kinds() == ["message"] and "Не вышло" in telegram.texts[0]
+    assert telegram.kinds() == ["message"] and "Не получилось" in telegram.texts[0]
 
 
 # -- an existing database ---------------------------------------------------

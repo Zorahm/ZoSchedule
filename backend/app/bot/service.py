@@ -20,6 +20,7 @@ for all; a failure in one chat never holds up the others):
 from __future__ import annotations
 
 import datetime as dt
+import html
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -153,9 +154,12 @@ class BotService:
             await self._tell_chats_now()
             return None
         if result.status == "no_lesson":
-            return f"Не нашёл пару в {notice.start_label} у {group} на ближайшие дни, расписание не менял."
+            return (
+                f"Не нашёл у {html.escape(group, quote=False)} пару на {notice.start_label} "
+                "в ближайшие дни, ничего не менял."
+            )
         if result.status == "ambiguous":
-            return f"В {notice.start_label} две пары: не понял, какую менять. Расписание не менял."
+            return f"На {notice.start_label} стоит сразу две пары, не понял какую править. Ничего не менял."
         return None  # unchanged: already as the curator says; no_schedule: nothing to correct
 
     async def _tell_chats_now(self) -> None:
@@ -214,7 +218,7 @@ class BotService:
         posted_week = await self.post_week(force=True, target=target)
         day = await self.post_next_day(target)
         if not posted_week and day is None:
-            return "Пока нечего показывать: в базе нет расписания."
+            return "Пока нечего показывать, расписание ещё не загрузилось."
         return None
 
     async def update(self) -> str:
@@ -224,14 +228,17 @@ class BotService:
         """
         outcome = await self.refresh(force=True)
         if outcome is None:
-            return "Обновление с сайта выключено (bot.refresh в config.toml)."
+            return "Обновление с сайта сейчас выключено в конфиге (bot.refresh)."
         if not outcome.ok:
             # The bot keeps working from the last good snapshot, so say so.
-            return f"Не удалось обновить расписание: {outcome.error}. Остаюсь на прошлом снимке."
+            return (
+                f"Не вышло забрать расписание с сайта: {html.escape(str(outcome.error), quote=False)}. "
+                "Пока оставляю старую версию."
+            )
         await self._tell_chats_now()
         if outcome.changes_detected == 0:
-            return "Расписание обновлено, изменений нет."
-        return f"Расписание обновлено, изменений: {outcome.changes_detected}."
+            return "Проверил сайт, изменений нет."
+        return f"Обновил расписание, изменений: {outcome.changes_detected}."
 
     # -- loop -----------------------------------------------------------------
 

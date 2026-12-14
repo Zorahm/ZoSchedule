@@ -84,6 +84,7 @@ class BotContext:
             chat_id=target.chat,
             photo=BufferedInputFile(picture.png, "schedule.png"),
             caption=picture.caption,
+            parse_mode="HTML",
             reply_markup=markup,
             message_thread_id=target.thread,
             disable_notification=self.config.bot.silent,
