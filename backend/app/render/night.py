@@ -9,8 +9,10 @@ from __future__ import annotations
 _RULES = """
 h1,.grp,.dow,.ln .t .s,.ln .n,.ln .r,.chip .l,.time .s,.title,.place .num,.empty.off,.logo{color:#eef1f7}
 .sub,.hsub,.dat,.ln .t .e,.chip .f,.time .e,.time .pn,.stream,.meta,.place .bld,.upd,.empty{color:#8d96a8}
+.ln .b{color:#f59e0b}
+.day-bld{color:#f59e0b;background:rgba(245,158,11,.14)}
 .week-head{border-bottom-color:#3a4256}
-.row + .row,.week-frame .foot{border-top-color:#262d3d}
+.row + .row{border-top-color:#262d3d}
 .k-blue{--dot:#6b9bff}.k-green{--dot:#b2bac9}.k-red{--dot:#ff6a4d}.k-gray{--dot:#b2bac9}
 .ln.exam .t .s,.ln.exam .n,.ln.exam .r{color:#ff6a4d}
 .row.off .dow,.row.off .dat{color:#677082}

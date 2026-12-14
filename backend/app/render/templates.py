@@ -184,36 +184,112 @@ def day_html(
     return _page(body, height=0, gap=28, kind="day-frame", theme=theme)
 
 
-def _week_lesson(lesson: LessonView) -> str:
+def _clean_building(building: str | None) -> str | None:
+    if not building:
+        return None
+    cleaned = " ".join(building.split())
+    return cleaned or None
+
+
+def _short_building(building: str | None) -> str | None:
+    cleaned = _clean_building(building)
+    if cleaned is None:
+        return None
+    short = re.sub(r"^корп\.?\s*", "", cleaned, flags=re.IGNORECASE).strip()
+    return short or cleaned
+
+
+def _building_key(building: str | None) -> str | None:
+    short = _short_building(building)
+    return short.casefold() if short is not None else None
+
+
+def _main_building(days: Sequence[DayView]) -> tuple[str | None, bool]:
+    """Returns `(main_key, show_all)`: `show_all=True` when two+ buildings tie for first."""
+    counts: dict[str, int] = {}
+    for day in days:
+        for item in (*day.lessons, *day.retakes):
+            key = _building_key(item.building)
+            if key is not None:
+                counts[key] = counts.get(key, 0) + 1
+    if len(counts) <= 1:
+        return None, False
+    top = max(counts.values())
+    leaders = [key for key, count in counts.items() if count == top]
+    if len(leaders) == 1:
+        return leaders[0], False
+    return None, True
+
+
+def _week_lesson(lesson: LessonView, *, inline_building: str | None) -> str:
     # Shortened here only: a week row has one line per lesson. The day picture wraps
     # the full title onto a second line, and there it reads better in full.
     exam = " exam" if lesson.is_exam else ""
     room = _esc(lesson.room_raw or "")
+    has_b = " has-b" if inline_building else ""
+    bld = f'<div class="b">{_esc(inline_building)}</div>' if inline_building else ""
     return (
-        f'<div class="ln{exam}">'
+        f'<div class="ln{exam}{has_b}">'
         f'<div class="t"><span class="s">{lesson.start}</span><span class="e">–{lesson.end}</span></div>'
         f'<div class="n">{_esc(texts.short_title(lesson.title))}</div>'
-        f'<div class="k k-{lesson.tone}">{_esc(lesson.kind_short)}</div>'
+        f'{bld}<div class="k k-{lesson.tone}">{_esc(lesson.kind_short)}</div>'
         f'<div class="r">{room}</div></div>'
     )
 
 
-def _week_retake(retake: RetakeView) -> str:
+def _week_retake(retake: RetakeView, *, inline_building: str | None) -> str:
+    has_b = " has-b" if inline_building else ""
+    bld = f'<div class="b">{_esc(inline_building)}</div>' if inline_building else ""
     return (
-        '<div class="ln retake">'
+        f'<div class="ln retake{has_b}">'
         f'<div class="t"><span class="s">{retake.start}</span><span class="e">–{retake.end}</span></div>'
         f'<span class="tag retake">{_esc(texts.RETAKE_TAG)}</span>'
         f'<div class="n">{_esc(retake.short_title)}</div>'
-        f'<div class="r">{_esc(retake.room_raw or "")}</div></div>'
+        f'{bld}<div class="r">{_esc(retake.room_raw or "")}</div></div>'
     )
 
 
-def _week_row(day: DayView, *, any_lessons: bool) -> str:
+def _inline_building(building: str | None, *, main_key: str | None, show_all: bool) -> str | None:
+    key = _building_key(building)
+    if key is None:
+        return None
+    if show_all or (main_key is not None and key != main_key):
+        return _short_building(building)
+    return None
+
+
+def _day_building_banner(day: DayView, *, main_key: str | None, show_all: bool) -> str | None:
+    if not day.lessons or (main_key is None and not show_all):
+        return None
+    keys = [_building_key(lesson.building) for lesson in day.lessons]
+    first_key = keys[0]
+    if first_key is None or any(key != first_key for key in keys):
+        return None
+    if not show_all and first_key == main_key:
+        return None
+    return _clean_building(day.lessons[0].building)
+
+
+def _week_row(day: DayView, *, main_key: str | None, show_all: bool) -> str:
     dow = texts.WEEKDAYS_SHORT[day.date.weekday()]
     date_label = texts.date_short(day.date)
+    day_banner = _day_building_banner(day, main_key=main_key, show_all=show_all)
     if day.lessons:
         who = f'<div class="who"><div class="dow">{dow}</div><div class="dat">{date_label}</div></div>'
-        content = "".join(_week_lesson(lesson) for lesson in day.lessons)
+        banner_html = (
+            f'<div class="day-bld"><span class="dot"></span>{_esc(day_banner)}</div>'
+            if day_banner
+            else ""
+        )
+        content = banner_html + "".join(
+            _week_lesson(
+                lesson,
+                inline_building=None
+                if day_banner
+                else _inline_building(lesson.building, main_key=main_key, show_all=show_all),
+            )
+            for lesson in day.lessons
+        )
     else:
         who = f'<div class="who"><div class="dow">{dow}</div></div>'
         unpub = " unpub" if day.coverage == "unpublished" else ""
@@ -222,14 +298,16 @@ def _week_row(day: DayView, *, any_lessons: bool) -> str:
             f'<div class="dat">{date_label}</div>'
             f'<div class="none{unpub}">{_empty_label(day)}</div></div>'
         )
-    content += "".join(_week_retake(retake) for retake in day.retakes)
-    weight = len(day.lessons) + len(day.retakes) if day.lessons else (0 if any_lessons else 1)
+    content += "".join(
+        _week_retake(
+            retake,
+            inline_building=_inline_building(retake.building, main_key=main_key, show_all=show_all),
+        )
+        for retake in day.retakes
+    )
     off = " off" if _is_day_off(day) else ""
     unpub_row = " unpub" if day.coverage == "unpublished" and not day.lessons else ""
-    return (
-        f'<div class="row{off}{unpub_row}" style="flex-grow:{weight}">'
-        f"{who}<div class=\"ls\">{content}</div></div>"
-    )
+    return f'<div class="row{off}{unpub_row}">{who}<div class="ls">{content}</div></div>'
 
 
 def week_html(days: Sequence[DayView], header: Header, theme: Theme = "light") -> str:
@@ -237,14 +315,15 @@ def week_html(days: Sequence[DayView], header: Header, theme: Theme = "light") -
     assert len(days) == WEEK_DAYS
     total = sum(len(day.lessons) for day in days)
     first, last = days[0].date, days[-1].date
-    any_lessons = any(day.lessons for day in days)
+    main_key, show_all = _main_building(days)
     body = (
         '<div class="head week-head">'
         '<div class="head-left"><h1>Неделя</h1>'
-        f'<div class="sub">{texts.range_long(first, last)}, {texts.lessons_count(total)}</div></div>'
-        f'<div class="head-right"><div class="grp">{_esc(header.group)}</div></div>'
+        f'<div class="sub">{texts.range_long(first, last)}</div></div>'
+        f'<div class="head-right"><div class="grp">{_esc(header.group)}</div>'
+        f'<div class="hsub">{texts.lessons_count(total)}</div></div>'
         "</div>"
-        f'<div class="days">{"".join(_week_row(day, any_lessons=any_lessons) for day in days)}</div>'
+        f'<div class="days">{"".join(_week_row(day, main_key=main_key, show_all=show_all) for day in days)}</div>'
         f"{_footer(header)}"
     )
-    return _page(body, height=1600, gap=0, kind="week-frame", theme=theme)
+    return _page(body, height=0, gap=0, kind="week-frame", theme=theme)

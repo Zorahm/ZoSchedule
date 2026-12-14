@@ -53,26 +53,34 @@ body{background:#f3f1ed;font-family:Onest,system-ui,sans-serif;color:#141414}
 .hsub{font-size:22px;line-height:28px;color:#78756e;font-variant-numeric:tabular-nums}
 
 /* -- week ----------------------------------------------------------------------------- */
-.week-head{padding-bottom:22px;border-bottom:2px solid #181818}
+.week-head{align-items:stretch;padding-bottom:22px;border-bottom:2px solid #181818}
 .week-head h1{font-size:62px;line-height:66px;font-weight:800;letter-spacing:-.025em}
-.week-head .grp{padding-top:10px}
-.days{display:flex;flex-direction:column;flex-grow:1}
-.row{display:grid;grid-template-columns:132px minmax(0,1fr);padding:20px 0;align-items:start}
+.week-head .head-right{justify-content:space-between;padding-top:12px}
+.week-head .hsub{line-height:28px}
+.days{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:132px minmax(0,1fr);padding:26px 0;align-items:start}
 .row + .row{border-top:1px solid #dfddd7}
 .who{display:flex;flex-direction:column;gap:4px;padding-right:16px}
 .dow{font-size:38px;line-height:42px;font-weight:700;letter-spacing:-.02em;color:#141414}
 .dat{font-size:20px;line-height:24px;color:#78756e;white-space:nowrap}
 .ls{display:flex;flex-direction:column;gap:12px;min-width:0;padding-top:4px}
-.ln{display:grid;grid-template-columns:148px minmax(0,1fr) auto minmax(56px,auto);gap:16px;
+.ln{display:grid;grid-template-columns:148px minmax(0,1fr) auto minmax(58px,auto);gap:16px;
   align-items:baseline}
+.ln.has-b{grid-template-columns:148px minmax(0,1fr) auto auto minmax(58px,auto)}
+.day-bld{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;
+  font-size:18px;line-height:24px;font-weight:600;color:#b45309;
+  background:rgba(180,83,9,.09);border-radius:8px;padding:3px 10px;margin-bottom:2px}
+.day-bld .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
 .ln .t{font-size:23px;line-height:30px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ln .t .s{font-weight:500;color:#141414}
 .ln .t .e{font-weight:400;color:#78756e}
 .ln .n{font-size:24px;line-height:30px;font-weight:500;color:#141414;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
+.ln .b{font-size:18px;line-height:30px;font-weight:500;color:#b45309;text-align:right;
+  max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ln .k{font-size:21px;line-height:30px;font-weight:500;text-align:right;color:var(--dot)}
 .ln .r{font-size:24px;line-height:30px;font-weight:600;text-align:right;color:#141414;
-  font-variant-numeric:tabular-nums;white-space:nowrap}
+  font-variant-numeric:proportional-nums;white-space:nowrap}
 .ln.exam .t .s,.ln.exam .n,.ln.exam .r{color:#d93829}
 .k-blue{--dot:#2f6fed}.k-green{--dot:#524f49}.k-red{--dot:#d93829}.k-gray{--dot:#524f49}
 .row.off,.row.unpub{padding:18px 0;align-items:baseline}
@@ -82,8 +90,10 @@ body{background:#f3f1ed;font-family:Onest,system-ui,sans-serif;color:#141414}
 .none-line .dat{font-size:22px;line-height:30px;color:#8e8a82}
 .none{font-size:23px;line-height:30px;color:#8e8a82}
 .none.unpub{font-style:italic;color:#9a968e}
-.ln.retake{grid-template-columns:148px auto minmax(0,1fr) minmax(56px,auto);gap:14px;
+.ln.retake{grid-template-columns:148px auto minmax(0,1fr) minmax(58px,auto);gap:14px;
   align-items:center;background:#fce8e6;border-radius:10px;padding:10px 16px;margin:2px -16px 0}
+.ln.retake.has-b{grid-template-columns:148px auto minmax(0,1fr) auto minmax(58px,auto)}
+.days.with-bld .ln.retake{grid-template-columns:148px auto minmax(0,1fr) auto minmax(58px,auto)}
 .ln.retake .t .s,.ln.retake .t .e,.ln.retake .n,.ln.retake .r{color:#d93829}
 .tag.retake{background:#d93829;color:#fff;border-radius:999px;padding:3px 12px;
   font-size:18px;line-height:22px;font-weight:600;white-space:nowrap}
@@ -143,7 +153,7 @@ body{background:#f3f1ed;font-family:Onest,system-ui,sans-serif;color:#141414}
 
 /* -- footer --------------------------------------------------------------------------- */
 .foot{display:flex;align-items:center;justify-content:space-between;padding-top:10px}
-.week-frame .foot{padding-top:20px;border-top:1px solid #dfddd7}
+.week-frame .foot{padding-top:20px}
 .logo{font-size:30px;line-height:34px;font-weight:800;letter-spacing:-.02em;color:#141414}
 .logo span{color:#e0442a}
 .upd{font-size:21px;line-height:26px;color:#8a867e;font-variant-numeric:tabular-nums}

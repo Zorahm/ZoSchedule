@@ -57,7 +57,65 @@ def test_every_lesson_carries_the_short_label_of_its_kind(config: AppConfig) -> 
 
 def test_the_week_header_shows_range_and_count(config: AppConfig) -> None:
     page = templates.week_html(_week(config), HEADER)
-    assert "28 сентября – 3 октября, 13 пар" in page
+    assert '<div class="sub">28 сентября – 3 октября</div>' in page
+    assert '<div class="hsub">13 пар</div>' in page
+
+
+def test_single_building_week_omits_building_column(config: AppConfig) -> None:
+    page = templates.week_html(_week(config), HEADER)
+    body = page[page.index("<body>") :]
+    assert '<div class="b">' not in body
+    assert '<div class="day-bld">' not in body
+
+
+def test_whole_day_in_other_building_shows_day_banner_only(config: AppConfig) -> None:
+    week = _week(config)
+    moved_day = week[1]
+    updated_day = replace(
+        moved_day,
+        lessons=tuple(replace(lesson, building="корп. Алексеевская") for lesson in moved_day.lessons),
+    )
+    page = templates.week_html([week[0], updated_day, *week[2:]], HEADER)
+    body = page[page.index("<body>") :]
+    assert body.count('<div class="day-bld">') == 1
+    assert "корп. Алексеевская" in body
+    assert '<div class="b">' not in body
+
+
+def test_mixed_buildings_in_day_marks_only_exception_lessons(config: AppConfig) -> None:
+    week = _week(config)
+    first_day = week[0]
+    updated_first = replace(
+        first_day,
+        lessons=(
+            replace(first_day.lessons[0], building="корп. Сокол"),
+            replace(first_day.lessons[1], building="корп. Алексеевская"),
+            *first_day.lessons[2:],
+        ),
+    )
+    page = templates.week_html([updated_first, *week[1:]], HEADER)
+    body = page[page.index("<body>") :]
+    assert '<div class="day-bld">' not in body
+    assert body.count('<div class="b">Алексеевская</div>') == 1
+    assert '<div class="b">Сокол</div>' not in body
+
+
+def test_fifty_fifty_building_tie_shows_all_buildings(config: AppConfig) -> None:
+    week = _week(config)
+    day0 = replace(
+        week[0],
+        lessons=(replace(week[0].lessons[0], building="корп. Сокол"),),
+        retakes=(),
+    )
+    day1 = replace(
+        week[1],
+        lessons=(replace(week[1].lessons[0], building="корп. Алексеевская"),),
+        retakes=(),
+    )
+    empty_days = [replace(day, lessons=(), retakes=()) for day in week[2:]]
+    page = templates.week_html([day0, day1, *empty_days], HEADER)
+    body = page[page.index("<body>") :]
+    assert body.count('<div class="day-bld">') == 2
 
 
 def test_a_week_without_lessons_has_zero_count(config: AppConfig) -> None:
