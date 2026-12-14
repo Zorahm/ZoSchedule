@@ -26,11 +26,12 @@ def _esc(value: str) -> str:
 
 def _page(body: str, *, height: int, gap: int, kind: str, theme: Theme) -> str:
     night = theme == "night"
+    h_style = f"--h:{height}px;" if height > 0 else ""
     return (
         '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
         f"<style>{font_css()}{CSS}{NIGHT_CSS if night else ''}</style></head>"
         f'<body><div class="frame {kind}{" night" if night else ""}" '
-        f'style="--h:{height}px;--gap:{gap}px">{body}</div>'
+        f'style="{h_style}--gap:{gap}px">{body}</div>'
         f"<script>{FIT_SCRIPT}</script></body></html>"
     )
 
@@ -180,7 +181,7 @@ def day_html(
         f'<div class="sheet">{content}</div>'
         f"{_footer(header)}"
     )
-    return _page(body, height=1350, gap=28, kind="day-frame", theme=theme)
+    return _page(body, height=0, gap=28, kind="day-frame", theme=theme)
 
 
 def _week_lesson(lesson: LessonView) -> str:

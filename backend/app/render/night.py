@@ -11,7 +11,7 @@ h1,.grp,.dow,.ln .t .s,.ln .n,.ln .r,.chip .l,.time .s,.title,.place .num,.empty
 .sub,.hsub,.dat,.ln .t .e,.chip .f,.time .e,.time .pn,.stream,.meta,.place .bld,.upd,.empty{color:#8d96a8}
 .week-head{border-bottom-color:#3a4256}
 .row + .row,.week-frame .foot{border-top-color:#262d3d}
-.k-blue{--dot:#6b9bff}.k-green{--dot:#8d96a8}.k-red{--dot:#ff6a4d}.k-gray{--dot:#8d96a8}
+.k-blue{--dot:#6b9bff}.k-green{--dot:#b2bac9}.k-red{--dot:#ff6a4d}.k-gray{--dot:#b2bac9}
 .ln.exam .t .s,.ln.exam .n,.ln.exam .r{color:#ff6a4d}
 .row.off .dow,.row.off .dat{color:#677082}
 .row.unpub .dow,.none,.none.unpub{color:#677082}
