@@ -20,6 +20,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PATH="${ROOT}/$(basename "${BASH_SOURCE[0]}")"
 SERVICE="zoschedule-bot"
 UNIT="/etc/systemd/system/${SERVICE}.service"
 SUDOERS_FILE="/etc/sudoers.d/${SERVICE}"
@@ -197,6 +198,16 @@ find_python() {
         fi
     done
     return 1
+}
+
+file_sha256() {
+    local target="$1"
+    [[ -f "$target" ]] || return 1
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$target" | awk '{print $1}'
+    else
+        shasum -a 256 "$target" | awk '{print $1}'
+    fi
 }
 
 deps_hash() {
@@ -538,16 +549,46 @@ plural_files() {
 }
 
 pull_code() {
-    local old_sha new_sha count
+    local old_sha new_sha count script_before script_after changed
+    if [[ "${ZOSCHEDULE_SKIP_PULL:-0}" == "1" ]]; then
+        old_sha="${ZOSCHEDULE_OLD_SHA:-}"
+        new_sha="$(git -C "$ROOT" rev-parse --short HEAD)"
+        if [[ -n "$old_sha" && "$old_sha" != "$new_sha" ]]; then
+            skip_step "Код уже обновлён (${old_sha} -> ${new_sha})"
+        else
+            skip_step "Обновление кода пропущено (${new_sha})"
+        fi
+        return 0
+    fi
+
     old_sha="$(git -C "$ROOT" rev-parse --short HEAD)"
-    run_step "Проверяю обновления на GitHub" git -C "$ROOT" pull --ff-only \
-        || die "Не удалось обновить код с GitHub (проверь локальные правки и сеть)."
+    script_before="$(file_sha256 "$SCRIPT_PATH" || true)"
+
+    if ! run_step "Проверяю обновления на GitHub" git -C "$ROOT" -c core.fileMode=false pull --ff-only; then
+        changed="$(git -C "$ROOT" -c core.fileMode=false diff --name-only || true)"
+        if [[ -n "$changed" ]]; then
+            warn "Мешают локальные правки в отслеживаемых файлах:"
+            printf '%s\n' "$changed" | sed 's/^/  /' >&2
+            warn "Если они не нужны, сбрось командой: git checkout -- <файл>"
+        fi
+        die "Не удалось обновить код с GitHub."
+    fi
+
     new_sha="$(git -C "$ROOT" rev-parse --short HEAD)"
     if [[ "$old_sha" == "$new_sha" ]]; then
         skip_step "Код уже актуальный (${new_sha})"
-    else
-        count="$(git -C "$ROOT" diff --name-only "$old_sha" "$new_sha" | wc -l | tr -d ' ')"
-        done_step "Код обновлён  ${old_sha} -> ${new_sha}" "${count} $(plural_files "$count")"
+        return 0
+    fi
+
+    count="$(git -C "$ROOT" diff --name-only "$old_sha" "$new_sha" | wc -l | tr -d ' ')"
+    done_step "Код обновлён  ${old_sha} -> ${new_sha}" "${count} $(plural_files "$count")"
+
+    script_after="$(file_sha256 "$SCRIPT_PATH" || true)"
+    if [[ -z "${ZOSCHEDULE_REEXEC:-}" && -n "$script_before" && -n "$script_after" && "$script_before" != "$script_after" ]]; then
+        chmod +x "$SCRIPT_PATH" 2>/dev/null || true
+        done_step "install.sh обновился, продолжаю новой версией"
+        cleanup
+        exec env ZOSCHEDULE_REEXEC=1 ZOSCHEDULE_SKIP_PULL=1 ZOSCHEDULE_OLD_SHA="$old_sha" "$SCRIPT_PATH" update "$@"
     fi
 }
 
@@ -598,7 +639,7 @@ cmd_update() {
     git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
         || die "Каталог ${ROOT} не является git-репозиторием."
 
-    pull_code
+    pull_code "$@"
     setup_venv
     setup_browser
 
