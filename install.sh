@@ -2,6 +2,7 @@
 # ZoSchedule: установка Telegram-бота на Linux с автозапуском (systemd).
 #
 #   ./install.sh             установить или обновить: окружение, браузер, токен, службу
+#   ./install.sh update      обновить код с GitHub, зависимости и перезапустить бота
 #   ./install.sh status      состояние службы
 #   ./install.sh logs        журнал бота (Ctrl+C — выйти)
 #   ./install.sh restart     перезапустить бота
@@ -310,10 +311,40 @@ cmd_install() {
      Бот запомнит чат, пришлёт неделю и ближайший день и дальше будет работать сам.
 
 Полезное:
+  ./install.sh update      обновить с GitHub и перезапустить
   ./install.sh status      состояние
   ./install.sh logs        журнал
   ./install.sh restart     перезапуск
 EOF
+}
+
+cmd_update() {
+    [[ "$(uname -s)" == Linux ]] || die "Этот скрипт для Linux. На Windows: start-bot.bat"
+    command -v git >/dev/null 2>&1 || die "Нужен git."
+    git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+        || die "Каталог ${ROOT} не является git-репозиторием."
+
+    say "Обновляю код с GitHub"
+    git -C "$ROOT" pull --ff-only \
+        || die "Не удалось обновить код с GitHub (проверьте локальные изменения и доступ к сети)."
+
+    setup_venv
+    setup_browser
+
+    if have_systemd; then
+        say "Перезапускаю службу ${SERVICE}"
+        sudo_cmd systemctl restart "$SERVICE"
+        sleep 3
+        if sudo_cmd systemctl is-active --quiet "$SERVICE"; then
+            say "Бот обновлён и перезапущен"
+        else
+            warn "Служба не поднялась после обновления. Причина:"
+            sudo_cmd journalctl -u "$SERVICE" -n 25 --no-pager || true
+            exit 1
+        fi
+    else
+        warn "systemd не найден: перезапустите бота вручную."
+    fi
 }
 
 cmd_token() {
@@ -338,12 +369,13 @@ cmd_uninstall() {
 main() {
     case "${1:-install}" in
         install)   cmd_install ;;
+        update)    cmd_update ;;
         status)    sudo_cmd systemctl status "$SERVICE" --no-pager || true ;;
         logs)      sudo_cmd journalctl -u "$SERVICE" -f -n 100 ;;
         restart)   sudo_cmd systemctl restart "$SERVICE" && say "Перезапущено" ;;
         token)     cmd_token ;;
         uninstall) cmd_uninstall ;;
-        -h|--help|help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+        -h|--help|help) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
         *) die "Неизвестная команда: $1 (см. ./install.sh help)" ;;
     esac
 }
