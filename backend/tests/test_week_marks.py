@@ -55,10 +55,12 @@ def test_every_lesson_carries_the_short_label_of_its_kind(config: AppConfig) -> 
     assert len(kinds) == 13  # every lesson of the week; retakes keep their own tag
 
 
-def test_the_week_header_shows_range_and_count(config: AppConfig) -> None:
+def test_the_week_header_shows_range_and_group_without_count(config: AppConfig) -> None:
     page = templates.week_html(_week(config), HEADER)
     assert '<div class="sub">28 сентября – 3 октября</div>' in page
-    assert '<div class="hsub">13 пар</div>' in page
+    assert '<div class="grp">ОККИПд-307</div>' in page
+    assert '<div class="hsub">' not in page
+    assert "13 пар" not in page
 
 
 def test_single_building_week_omits_building_column(config: AppConfig) -> None:
@@ -118,9 +120,11 @@ def test_fifty_fifty_building_tie_shows_all_buildings(config: AppConfig) -> None
     assert body.count('<div class="day-bld">') == 2
 
 
-def test_a_week_without_lessons_has_zero_count(config: AppConfig) -> None:
+def test_a_week_without_lessons_has_no_count_either(config: AppConfig) -> None:
     empty = [replace(day, lessons=()) for day in _week(config)]
-    assert "0 пар" in templates.week_html(empty, HEADER)
+    page = templates.week_html(empty, HEADER)
+    assert "0 пар" not in page
+    assert '<div class="hsub">' not in page
 
 
 def _chips(page: str) -> list[str]:

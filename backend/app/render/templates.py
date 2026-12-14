@@ -161,11 +161,7 @@ def day_html(
     day: DayView, week: Sequence[DayView], header: Header, theme: Theme = "light"
 ) -> str:
     """The "today" image. `week` supplies the Mon–Sat strip with `day` highlighted."""
-    right_sub = (
-        f'<div class="hsub">{texts.lessons_count(len(day.lessons))}, {day.span}</div>'
-        if day.lessons and day.span
-        else ""
-    )
+    right_sub = f'<div class="hsub">{day.span}</div>' if day.lessons and day.span else ""
     retakes = "".join(_retake_card(retake) for retake in day.retakes)
     if day.lessons:
         content = "".join(_card(lesson) for lesson in day.lessons) + retakes
@@ -313,15 +309,13 @@ def _week_row(day: DayView, *, main_key: str | None, show_all: bool) -> str:
 def week_html(days: Sequence[DayView], header: Header, theme: Theme = "light") -> str:
     """The pinned "week" image: Monday to Saturday, one row per day."""
     assert len(days) == WEEK_DAYS
-    total = sum(len(day.lessons) for day in days)
     first, last = days[0].date, days[-1].date
     main_key, show_all = _main_building(days)
     body = (
         '<div class="head week-head">'
         '<div class="head-left"><h1>Неделя</h1>'
         f'<div class="sub">{texts.range_long(first, last)}</div></div>'
-        f'<div class="head-right"><div class="grp">{_esc(header.group)}</div>'
-        f'<div class="hsub">{texts.lessons_count(total)}</div></div>'
+        f'<div class="head-right"><div class="grp">{_esc(header.group)}</div></div>'
         "</div>"
         f'<div class="days">{"".join(_week_row(day, main_key=main_key, show_all=show_all) for day in days)}</div>'
         f"{_footer(header)}"

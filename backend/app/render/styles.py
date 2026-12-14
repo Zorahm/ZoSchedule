@@ -53,10 +53,9 @@ body{background:#f3f1ed;font-family:Onest,system-ui,sans-serif;color:#141414}
 .hsub{font-size:22px;line-height:28px;color:#78756e;font-variant-numeric:tabular-nums}
 
 /* -- week ----------------------------------------------------------------------------- */
-.week-head{align-items:stretch;padding-bottom:22px;border-bottom:2px solid #181818}
+.week-head{align-items:flex-end;padding-bottom:20px;border-bottom:2px solid #181818}
 .week-head h1{font-size:62px;line-height:66px;font-weight:800;letter-spacing:-.025em}
-.week-head .head-right{justify-content:space-between;padding-top:12px}
-.week-head .hsub{line-height:28px}
+.week-head .head-right{justify-content:flex-end;padding-top:0;padding-bottom:1px}
 .days{display:flex;flex-direction:column}
 .row{display:grid;grid-template-columns:132px minmax(0,1fr);padding:26px 0;align-items:start}
 .row + .row{border-top:1px solid #dfddd7}
