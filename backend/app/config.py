@@ -28,10 +28,10 @@ class PollConfig(BaseModel):
     interval_minutes: int = Field(default=60, gt=0)
 
 
-PROXY_SCHEMES = frozenset({"socks5", "socks4", "http", "https"})
+PROXY_SCHEMES = frozenset({"socks5", "socks5h", "socks4", "http", "https"})
 PROXY_HINT = (
     "ZOSCHEDULE_BOT_PROXY: ожидается socks5://[логин:пароль@]хост:порт "
-    "(также socks4, http, https)"
+    "(также socks5h, socks4, http, https)"
 )
 
 

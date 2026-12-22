@@ -47,10 +47,12 @@ def test_without_a_proxy_nothing_changes(
     "value",
     [
         "socks5://127.0.0.1:1080",
+        "socks5h://127.0.0.1:1080",
         "socks4://proxy.example:1080",
         "http://proxy.example:3128",
         "https://proxy.example:3128",
         f"socks5://user:{SECRET}@proxy.example:1080",
+        f"socks5h://user:{SECRET}@proxy.example:1080",
     ],
 )
 def test_the_supported_schemes_are_accepted(
@@ -59,12 +61,13 @@ def test_the_supported_schemes_are_accepted(
     assert _config_with(monkeypatch, tmp_path, value).proxy_url == value
 
 
+@pytest.mark.parametrize("scheme", ["socks5", "socks5h"])
 def test_the_proxy_is_a_secret_and_its_log_label_has_no_login_or_password(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, scheme: str
 ) -> None:
-    bot = _config_with(monkeypatch, tmp_path, f"socks5://user:{SECRET}@proxy.example:1080")
+    bot = _config_with(monkeypatch, tmp_path, f"{scheme}://user:{SECRET}@proxy.example:1080")
 
-    assert bot.proxy_label == "socks5://proxy.example:1080"
+    assert bot.proxy_label == f"{scheme}://proxy.example:1080"
     assert SECRET not in repr(bot) and "user" not in (bot.proxy_label or "")
 
 
@@ -74,6 +77,7 @@ def test_the_proxy_is_a_secret_and_its_log_label_has_no_login_or_password(
         f"user:{SECRET}@proxy.example:1080",  # no scheme
         f"ftp://user:{SECRET}@proxy.example:21",  # not a proxy scheme
         f"socks5://user:{SECRET}@proxy.example",  # no port
+        f"socks5h://user:{SECRET}@proxy.example",  # no port
         f"socks5://user:{SECRET}@:1080",  # no host
         f"socks5://user:{SECRET}@proxy.example:notaport",
     ],
@@ -92,8 +96,11 @@ def test_a_malformed_value_is_refused_with_a_hint_and_without_echoing_it(
 # -- the traffic ---------------------------------------------------------------------------
 
 
-async def test_a_dead_proxy_stops_the_bot_so_the_traffic_really_goes_through_it() -> None:
-    bot = make_bot(TOKEN, proxy=f"socks5://user:{SECRET}@127.0.0.1:9")  # nothing listens here
+@pytest.mark.parametrize("scheme", ["socks5", "socks5h"])
+async def test_a_dead_proxy_stops_the_bot_so_the_traffic_really_goes_through_it(
+    scheme: str,
+) -> None:
+    bot = make_bot(TOKEN, proxy=f"{scheme}://user:{SECRET}@127.0.0.1:9")  # nothing listens here
     try:
         with pytest.raises(errors.PROXY_ERRORS) as raised:
             await bot.get_me()
@@ -111,6 +118,7 @@ class _Socks5Server:
 
     def __init__(self) -> None:
         self.targets: list[tuple[str, int]] = []
+        self.host_map: dict[str, str] = {}
         self.port = 0
         self._server: asyncio.Server | None = None
 
@@ -137,7 +145,9 @@ class _Socks5Server:
                 raise ValueError("unsupported address type")
             port = int.from_bytes(await reader.readexactly(2), "big")
             self.targets.append((host, port))
-            upstream_reader, upstream_writer = await asyncio.open_connection(host, port)
+            upstream_reader, upstream_writer = await asyncio.open_connection(
+                self.host_map.get(host, host), port
+            )
             writer.write(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
             await writer.drain()
             await asyncio.gather(
@@ -168,13 +178,34 @@ async def socks() -> AsyncIterator[_Socks5Server]:
     await server.stop()
 
 
+_GET_ME_REPLY: dict[str, object] = {
+    "ok": True,
+    "result": {
+        "id": 4242,
+        "is_bot": True,
+        "first_name": "Z",
+        "username": "z",
+        "can_join_groups": True,
+        "can_read_all_group_messages": False,
+        "supports_guest_queries": False,
+        "supports_inline_queries": False,
+        "needs_inline_query_location": False,
+        "can_connect_to_business": False,
+        "has_main_web_app": False,
+        "has_topics_enabled": False,
+        "allows_users_to_create_topics": False,
+        "has_topic_sidebar": False,
+        "can_manage_bots": False,
+        "supports_join_request_queries": False,
+    },
+}
+
+
 async def test_a_request_to_telegram_is_tunnelled_through_the_socks5_proxy(
     socks: _Socks5Server,
 ) -> None:
     async def handle(request: web.Request) -> web.Response:
-        return web.json_response(
-            {"ok": True, "result": {"id": 4242, "is_bot": True, "first_name": "Z", "username": "z"}}
-        )
+        return web.json_response(_GET_ME_REPLY)
 
     app = web.Application()
     app.router.add_post("/bot{token}/{method}", handle)
@@ -191,3 +222,29 @@ async def test_a_request_to_telegram_is_tunnelled_through_the_socks5_proxy(
 
     assert me.username == "z"
     assert socks.targets == [("127.0.0.1", target_port)]  # it went through the proxy
+
+
+@pytest.mark.parametrize("scheme", ["socks5h", "SOCKS5H"])
+async def test_a_request_to_telegram_uses_remote_dns_through_the_socks5h_proxy(
+    socks: _Socks5Server, scheme: str
+) -> None:
+    async def handle(request: web.Request) -> web.Response:
+        return web.json_response(_GET_ME_REPLY)
+
+    app = web.Application()
+    app.router.add_post("/bot{token}/{method}", handle)
+    target = TestServer(app)
+    await target.start_server()
+    target_port = target.make_url("").port
+    assert target_port is not None
+    socks.host_map["telegram.test"] = "127.0.0.1"
+    bot = make_bot(TOKEN, proxy=f"{scheme}://127.0.0.1:{socks.port}")
+    bot.session.api = TelegramAPIServer.from_base(f"http://telegram.test:{target_port}")
+    try:
+        me = await bot.get_me()
+    finally:
+        await bot.session.close()
+        await target.close()
+
+    assert me.username == "z"
+    assert socks.targets == [("telegram.test", target_port)]  # hostname reached the proxy unresolved

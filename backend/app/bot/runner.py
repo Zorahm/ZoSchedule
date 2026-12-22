@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
+from urllib.parse import urlsplit, urlunsplit
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -14,6 +15,8 @@ from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonWebApp, WebAppInfo
 
+from app.attendance.models import JournalDay
+from app.attendance.report import ReportError
 from app.bot import errors, handlers
 from app.bot.middleware import UpdateOffset
 from app.render.renderer import PlaywrightRenderer
@@ -25,16 +28,35 @@ from app.web import server as web_server
 logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 60
+POLLING_RETRY_SECONDS = 30
+
+
+def _session_proxy_url(proxy: str) -> str:
+    # python-socks принимает только socks5://, но aiogram всегда ставит rdns=True,
+    # поэтому DNS уже резолвится на стороне прокси — как у socks5h.
+    parsed = urlsplit(proxy)
+    if parsed.scheme == "socks5h":
+        return urlunsplit(parsed._replace(scheme="socks5"))
+    return proxy
+
+
+class _UnavailableReportSender:
+    """Заглушка для мини-приложения, если клиент бота не создался."""
+
+    async def send_attendance_report(
+        self, user_id: int, day: JournalDay, *, titles: bool
+    ) -> None:
+        raise ReportError("Бот не запущен: отправить файл пока нельзя.", 503)
 
 
 def make_bot(token: str, session: BaseSession | None = None, *, proxy: str | None = None) -> Bot:
     """Texts are HTML (the formatter escapes site text) and never unfurl links.
 
-    `proxy` (socks5://, socks4://, http://, https://) carries every request to Telegram;
+    `proxy` (socks5://, socks5h://, socks4://, http://, https://) carries every request to Telegram;
     it is ignored when a ready `session` is given.
     """
     if session is None and proxy:
-        session = AiohttpSession(proxy=proxy)
+        session = AiohttpSession(proxy=_session_proxy_url(proxy))
     return Bot(
         token,
         session=session,
@@ -135,33 +157,76 @@ async def run_ticks(service: BotService, interval: int = TICK_SECONDS) -> None:
         await asyncio.sleep(interval)
 
 
-async def run_forever(config: AppConfig, schedule: ScheduleService | None = None) -> None:
-    """The whole bot: the schedule loop and the command listener side by side."""
-    async with open_service(config, schedule) as service:
-        logger.info("Бот запущен, проверка раз в %d с", TICK_SECONDS)
-        if not config.bot.trusted_users:
-            logger.warning(
-                "trusted_users пуст: команду /go не примет никто, а из любой группы, "
-                "куда бота добавят (кроме trusted_chats), он выйдет. Задайте id в "
-                "config.toml или ZOSCHEDULE_BOT_TRUSTED_USERS"
-            )
-        if config.bot.proxy_label:
-            logger.info("Telegram через прокси %s", config.bot.proxy_label)
-        dispatcher = build_dispatcher(service)
-        loops = [
-            run_ticks(service),
-            dispatcher.start_polling(  # pyright: ignore[reportUnknownMemberType]  # aiogram's UNSET default
-                service.bot,
+async def run_polling(
+    dispatcher: Dispatcher,
+    bot: Bot,
+    *,
+    retry_seconds: float = POLLING_RETRY_SECONDS,
+) -> None:
+    """Повторяет запуск опроса Telegram, чтобы сбой бота не ронял мини-приложение."""
+    while True:
+        try:
+            await dispatcher.start_polling(  # pyright: ignore[reportUnknownMemberType]  # aiogram's UNSET default
+                bot,
                 allowed_updates=["message", "my_chat_member"],
                 # One update at a time, as before: two /go at once would race on the chat.
                 handle_as_tasks=False,
                 # The bot may live inside another app that owns the signals.
                 handle_signals=False,
-            ),
-        ]
-        if config.web.enabled:
-            if not (config.bot.headmen or config.bot.trusted_users):
-                logger.warning("headmen и trusted_users пусты: в журнал посещаемости не войдёт никто")
-            # The journal's own failure to start is logged inside and never stops the bot.
-            loops.append(web_server.serve(config, service))
-        await asyncio.gather(*loops)
+                # Сессией владеет open_service: она нужна и повторам, и мини-приложению.
+                close_bot_session=False,
+            )
+            return
+        except asyncio.CancelledError:
+            raise
+        except errors.TELEGRAM_ERRORS as error:
+            logger.error(
+                "Бот не смог запуститься или опрашивать Telegram (%s), повтор через %g с",
+                error,
+                retry_seconds,
+            )
+        except Exception:
+            logger.exception(
+                "Непредвиденный сбой опроса Telegram, повтор через %g с",
+                retry_seconds,
+            )
+        await asyncio.sleep(retry_seconds)
+
+
+async def _run_with_service(config: AppConfig, service: BotService) -> None:
+    logger.info("Бот запущен, проверка раз в %d с", TICK_SECONDS)
+    if not config.bot.trusted_users:
+        logger.warning(
+            "trusted_users пуст: команду /go не примет никто, а из любой группы, "
+            "куда бота добавят (кроме trusted_chats), он выйдет. Задайте id в "
+            "config.toml или ZOSCHEDULE_BOT_TRUSTED_USERS"
+        )
+    if config.bot.proxy_label:
+        logger.info("Telegram через прокси %s", config.bot.proxy_label)
+    dispatcher = build_dispatcher(service)
+    loops = [run_ticks(service), run_polling(dispatcher, service.bot)]
+    if config.web.enabled:
+        # The journal's own failure to start is logged inside and never stops the bot.
+        loops.append(web_server.serve(config, service))
+    await asyncio.gather(*loops)
+
+
+async def run_forever(config: AppConfig, schedule: ScheduleService | None = None) -> None:
+    """The whole bot: the schedule loop and the command listener side by side."""
+    if config.web.enabled and not (config.bot.headmen or config.bot.trusted_users):
+        logger.warning("headmen и trusted_users пусты: в журнал посещаемости не войдёт никто")
+    stack = AsyncExitStack()
+    try:
+        service = await stack.enter_async_context(open_service(config, schedule))
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        await stack.aclose()
+        if not config.web.enabled:
+            raise
+        # Не роняем мини-приложение, если сам бот не смог даже инициализироваться.
+        logger.exception("Бот не запустился, оставляю работать только мини-приложение")
+        await web_server.serve(config, _UnavailableReportSender())
+        return
+    async with stack:
+        await _run_with_service(config, service)
