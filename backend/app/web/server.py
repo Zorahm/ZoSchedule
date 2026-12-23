@@ -135,6 +135,10 @@ def _for_headmen(handler: Callable[[web.Request, TelegramUser], Awaitable[web.Re
 @web.middleware
 async def _headers(request: web.Request, handler: Handler) -> web.StreamResponse:
     response = await handler(request)
+    if request.path.startswith("/internal/"):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
     response.headers["Content-Security-Policy"] = _CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -265,7 +269,12 @@ def _static_routes(app: web.Application) -> None:
     app.router.add_static("/fonts", FONTS_DIR, follow_symlinks=False)
 
 
-def build_app(config: AppConfig, sender: ReportSender) -> web.Application:
+def build_app(
+    config: AppConfig,
+    sender: ReportSender,
+    *,
+    internal_app: web.Application | None = None,
+) -> web.Application:
     app = web.Application(
         middlewares=[_headers, _errors], client_max_size=_MAX_BODY
     )
@@ -278,18 +287,25 @@ def build_app(config: AppConfig, sender: ReportSender) -> web.Application:
     app.router.add_get("/api/roster", _for_headmen(_roster_get))
     app.router.add_put("/api/roster", _for_headmen(_roster_put))
     app.router.add_post("/api/report", _for_headmen(_report))
+    if internal_app is not None:
+        app.add_subapp("/internal", internal_app)
     _static_routes(app)
     return app
 
 
-async def serve(config: AppConfig, sender: ReportSender) -> None:
+async def serve(
+    config: AppConfig,
+    sender: ReportSender,
+    *,
+    internal_app: web.Application | None = None,
+) -> None:
     """Слушает порт, пока задачу не отменят. Сбой запуска не роняет бота: он пишет в журнал."""
     if not config.bot.configured:
         logger.warning("Журнал посещаемости не запущен: нет токена бота")
         return
     with connect(config.db_path) as conn:
         roster_file.seed(conn, config.roster_path, now=moscow.now())
-    runner = web.AppRunner(build_app(config, sender), access_log=None)
+    runner = web.AppRunner(build_app(config, sender, internal_app=internal_app), access_log=None)
     await runner.setup()
     try:
         await web.TCPSite(runner, config.web.host, config.web.port).start()

@@ -17,8 +17,14 @@ from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonWebApp, Web
 
 from app.attendance.models import JournalDay
 from app.attendance.report import ReportError
+from typing import Any
+
 from app.bot import errors, handlers
+from app.bot import store as bot_store
 from app.bot.middleware import UpdateOffset
+from app.db import connect
+from app.relay.broker import RelayBroker, RemoteTelegramSession
+from app.relay.routes import build_internal_app
 from app.render.renderer import PlaywrightRenderer
 from app.bot.service import BotService
 from app.config import AppConfig
@@ -211,10 +217,71 @@ async def _run_with_service(config: AppConfig, service: BotService) -> None:
     await asyncio.gather(*loops)
 
 
+async def _run_relay(config: AppConfig, service: BotService, broker: RelayBroker) -> None:
+    logger.info("Бот запущен в режиме relay, проверка раз в %d с", TICK_SECONDS)
+    if not config.bot.trusted_users:
+        logger.warning(
+            "trusted_users пуст: команду /go не примет никто, а из любой группы, "
+            "куда бота добавят (кроме trusted_chats), он выйдет. Задайте id в "
+            "config.toml или ZOSCHEDULE_BOT_TRUSTED_USERS"
+        )
+    dispatcher = build_dispatcher(service)
+
+    def get_offset() -> int | None:
+        with connect(service.db_path) as conn:
+            return bot_store.update_offset(conn)
+
+    async def feed_update(payload: dict[str, Any]) -> None:
+        await dispatcher.feed_raw_update(service.bot, payload)
+
+    async def startup_when_connected() -> None:
+        await broker.worker_connected.wait()
+        await _on_startup(service.bot, service)
+
+    internal_app = build_internal_app(
+        internal_token=config.bot.internal_token.get_secret_value().strip(),
+        broker=broker,
+        get_offset=get_offset,
+        feed_update=feed_update,
+    )
+    await asyncio.gather(
+        run_ticks(service),
+        startup_when_connected(),
+        web_server.serve(config, service, internal_app=internal_app),
+    )
+
+
 async def run_forever(config: AppConfig, schedule: ScheduleService | None = None) -> None:
     """The whole bot: the schedule loop and the command listener side by side."""
     if config.web.enabled and not (config.bot.headmen or config.bot.trusted_users):
         logger.warning("headmen и trusted_users пусты: в журнал посещаемости не войдёт никто")
+    if config.bot.mode == "relay":
+        broker = RelayBroker()
+        try:
+            bot = make_bot(
+                config.bot.token.get_secret_value(),
+                session=RemoteTelegramSession(broker),
+            )
+            owned_schedule = schedule or ScheduleService(config)
+            service = BotService(
+                config,
+                bot,
+                PlaywrightRenderer(config.bot.browser_path),
+                owned_schedule,
+                owned_schedule,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await broker.close()
+            logger.exception("Бот не запустился, оставляю работать только мини-приложение")
+            await web_server.serve(config, _UnavailableReportSender())
+            return
+        try:
+            await _run_relay(config, service, broker)
+        finally:
+            await bot.session.close()
+        return
     stack = AsyncExitStack()
     try:
         service = await stack.enter_async_context(open_service(config, schedule))

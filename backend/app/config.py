@@ -33,6 +33,10 @@ PROXY_HINT = (
     "ZOSCHEDULE_BOT_PROXY: ожидается socks5://[логин:пароль@]хост:порт "
     "(также socks5h, socks4, http, https)"
 )
+BOT_MODE_HINT = "ZOSCHEDULE_BOT_MODE: ожидается 'local' или 'relay'"
+INTERNAL_TOKEN_HINT = (
+    "ZOSCHEDULE_INTERNAL_TOKEN: в режиме relay нужен секретный токен длиной от 16 символов"
+)
 
 
 TRUSTED_HINT = (
@@ -105,12 +109,18 @@ class BotConfig(BaseModel):
     """Proxy for Telegram only (the college site is fetched directly). Optional.
 
     A secret: the URL may hold a login and password."""
+    mode: Literal["local", "relay"] = "local"
+    """`local`: this process polls Telegram directly. `relay`: remote US worker talks to Telegram."""
+    internal_token: SecretStr = SecretStr("")
+    """Shared secret for `/internal/*` in `relay` mode. Never logged."""
 
     @model_validator(mode="after")
     def _night_has_a_length(self) -> Self:
         # При равных границах непонятно, ночь это целые сутки или ни минуты.
         if self.night_from == self.night_to:
             raise ValueError("night_from и night_to не должны совпадать")
+        if self.mode == "relay" and len(self.internal_token.get_secret_value().strip()) < 16:
+            raise ValueError(INTERNAL_TOKEN_HINT)
         return self
 
     @field_validator("trusted_users", mode="before")
@@ -270,6 +280,12 @@ class AppConfig(BaseModel):
     roster_path: Path = _DEFAULT_ROSTER
     """Список группы для первого запуска журнала. Вне git: в нём настоящие ФИО."""
 
+    @model_validator(mode="after")
+    def _relay_requires_https_web(self) -> Self:
+        if self.bot.mode == "relay" and not self.web.enabled:
+            raise ValueError("В режиме bot.mode = 'relay' нужен включённый web.public_url (HTTPS)")
+        return self
+
 
 def load_dotenv(path: Path) -> None:
     """Fills `os.environ` from a `.env` file. Real environment variables win.
@@ -320,6 +336,8 @@ def load_config(path: Path | None = None) -> AppConfig:
         ("ZOSCHEDULE_BOT_CHAT_ID", "chat_id"),
         ("ZOSCHEDULE_BOT_THREAD_ID", "thread_id"),
         ("ZOSCHEDULE_BOT_PROXY", "proxy"),
+        ("ZOSCHEDULE_BOT_MODE", "mode"),
+        ("ZOSCHEDULE_INTERNAL_TOKEN", "internal_token"),
         ("ZOSCHEDULE_BOT_TRUSTED_USERS", "trusted_users"),
         ("ZOSCHEDULE_BOT_TRUSTED_CHATS", "trusted_chats"),
         ("ZOSCHEDULE_BOT_CURATORS", "curators"),
