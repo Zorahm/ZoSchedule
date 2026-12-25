@@ -13,6 +13,7 @@ from pydantic import SecretStr
 
 from app.attendance.models import JournalDay
 from app.attendance.report import ReportError
+from app.bot.announcements import AnnouncementPhoto, AnnouncementResult
 from app.config import AppConfig, BotConfig
 from app.web import server
 from tests.fakes import Clock, save_demo
@@ -26,11 +27,24 @@ class FakeSender:
     def __init__(self) -> None:
         self.sent: list[tuple[int, JournalDay, bool]] = []
         self.refuse: ReportError | None = None
+        self.announcements: list[tuple[str, list[AnnouncementPhoto], bool, bool]] = []
+        self.announce_result = AnnouncementResult(total=1, sent=1, mode="rich")
 
     async def send_attendance_report(self, user_id: int, day: JournalDay, *, titles: bool) -> None:
         if self.refuse is not None:
             raise self.refuse
         self.sent.append((user_id, day, titles))
+
+    async def send_announcement(
+        self,
+        text: str,
+        photos: list[AnnouncementPhoto],
+        *,
+        pin: bool = False,
+        rich: bool = True,
+    ) -> AnnouncementResult:
+        self.announcements.append((text, photos, pin, rich))
+        return self.announce_result
 
 
 Reply = tuple[int, dict[str, Any]]

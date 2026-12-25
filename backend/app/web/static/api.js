@@ -17,12 +17,15 @@
   Zo.ApiError = ApiError;
 
   async function call(method, path, body) {
+    var isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+    var headers = { Authorization: 'tma ' + initData() };
+    if (!isForm) headers['Content-Type'] = 'application/json';
     var response;
     try {
       response = await fetch(path, {
         method: method,
-        headers: { Authorization: 'tma ' + initData(), 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: headers,
+        body: body === undefined ? undefined : (isForm ? body : JSON.stringify(body)),
         cache: 'no-store',
       });
     } catch (e) {
@@ -51,6 +54,7 @@
     marks: function (day, changes) { return call('POST', '/api/marks', { date: day, changes: changes }); },
     sendReport: function (day, options) { return call('POST', '/api/report', { date: day, titles: !options || options.titles !== false }); },
     roster: function () { return call('GET', '/api/roster'); },
-    saveRoster: function (students) { return call('PUT', '/api/roster', { students: students }); },
+    saveRoster: function (list) { return call('PUT', '/api/roster', { students: list }); },
+    announce: function (formData) { return call('POST', '/api/announce', formData); },
   };
 })();

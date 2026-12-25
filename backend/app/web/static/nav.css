@@ -7,6 +7,7 @@
 
 :root { --nav-space: calc(64px + env(safe-area-inset-bottom, 0px)); }
 body.has-nav #pane-journal { padding-bottom: 0; margin-bottom: var(--nav-space); }
+body.has-nav #pane-announce { padding-bottom: var(--nav-space); }
 body.has-nav #pane-journal .bar-b { padding-bottom: 10px; }
 body.has-nav .sch-list { padding-bottom: calc(var(--nav-space) + 20px); }
 
@@ -15,7 +16,7 @@ body.has-nav .sch-list { padding-bottom: calc(var(--nav-space) + 20px); }
 /* Под шторками и экраном списка группы (z-index 15+). */
 .nav { --n: 2; --i: 0; position: fixed; left: 0; right: 0; bottom: 0; z-index: 14;
   max-width: 560px; margin: 0 auto;
-  display: grid; grid-template-columns: repeat(2, 1fr);
+  display: grid; grid-template-columns: repeat(var(--n, 2), 1fr);
   padding: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
   background: var(--bg); background: var(--glass);

@@ -144,9 +144,39 @@ def test_subminute_or_whitespace_differences_do_not_produce_empty_moves(
             update={
                 "starts_at": lessons_a[0].starts_at.replace(second=15),
                 "room": f" {lessons_a[0].room} ",
+                "building": f" {lessons_a[0].building} " if lessons_a[0].building else None,
                 "teacher": f" {lessons_a[0].teacher} ",
             }
         ),
         *lessons_a[1:],
     ]
     assert diff(lessons_a, tweaked) == []
+
+
+def test_building_change_alone_emits_moved_with_both_buildings(lessons_a: list[Lesson]) -> None:
+    target = lessons_a[0].model_copy(update={"building": "Сокол"})
+    moved_lesson = target.model_copy(update={"building": "Варшавская"})
+    drafts = diff([target, *lessons_a[1:]], [moved_lesson, *lessons_a[1:]])
+    assert len(drafts) == 1
+    assert isinstance(drafts[0], MovedDraft)
+    assert (drafts[0].from_building, drafts[0].to_building) == ("Сокол", "Варшавская")
+    assert drafts[0].from_time == drafts[0].to_time
+    assert drafts[0].from_room == drafts[0].to_room
+
+
+def test_building_and_room_change_share_one_moved_event(lessons_a: list[Lesson]) -> None:
+    target = lessons_a[0].model_copy(update={"building": "Сокол", "room": "305"})
+    moved_lesson = target.model_copy(update={"building": "Варшавская", "room": "210"})
+    drafts = diff([target, *lessons_a[1:]], [moved_lesson, *lessons_a[1:]])
+    assert len(drafts) == 1
+    assert isinstance(drafts[0], MovedDraft)
+    assert (drafts[0].from_building, drafts[0].to_building) == ("Сокол", "Варшавская")
+    assert (drafts[0].from_room, drafts[0].to_room) == ("305", "210")
+
+
+def test_room_change_in_same_building_omits_building_fields(lessons_a: list[Lesson]) -> None:
+    target = lessons_a[0].model_copy(update={"building": "Сокол", "room": "305"})
+    moved_lesson = target.model_copy(update={"building": "Сокол", "room": "312"})
+    (draft,) = diff([target, *lessons_a[1:]], [moved_lesson, *lessons_a[1:]])
+    assert isinstance(draft, MovedDraft)
+    assert (draft.from_building, draft.to_building) == (None, None)

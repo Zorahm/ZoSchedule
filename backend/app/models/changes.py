@@ -31,7 +31,7 @@ class Identified(BaseModel):
 
 
 class MovedDraft(ChangeCore):
-    """Пара сменила время, аудиторию или и то и другое.
+    """Пара сменила время, аудиторию, корпус или их сочетание.
 
     Несёт и старое, и новое значение: «перенесена» без «откуда» ничего не
     говорит, а лента изменений существует именно ради этого.
@@ -42,6 +42,8 @@ class MovedDraft(ChangeCore):
     to_time: str
     from_room: str | None = None
     to_room: str | None = None
+    from_building: str | None = None
+    to_building: str | None = None
 
 
 class CancelledDraft(ChangeCore):

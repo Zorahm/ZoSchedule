@@ -94,7 +94,10 @@ def _compare(before: Lesson, after: Lesson) -> list[ChangeDraft]:
     to_time = _hhmm_span(after)
     from_room = _norm_opt(before.room)
     to_room = _norm_opt(after.room)
-    if from_time != to_time or from_room != to_room:
+    from_building = _norm_opt(before.building)
+    to_building = _norm_opt(after.building)
+    building_changed = from_building != to_building
+    if from_time != to_time or from_room != to_room or building_changed:
         drafts.append(
             MovedDraft(
                 date=after.date,
@@ -104,6 +107,9 @@ def _compare(before: Lesson, after: Lesson) -> list[ChangeDraft]:
                 to_time=to_time,
                 from_room=from_room,
                 to_room=to_room,
+                # Пишем корпус только при его смене: старые события без него и так читаются.
+                from_building=from_building if building_changed else None,
+                to_building=to_building if building_changed else None,
             )
         )
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from typing import Literal, TypeAlias
@@ -114,8 +115,42 @@ class SnapshotMeta(BaseModel):
         return self.covered_from <= day <= self.covered_to
 
 
+# МТИ иногда называет один и тот же предмет по-разному на обычной паре и на зачёте
+# (например, «Физическая культура и спорт» и «Физическая культура/ Адаптивная физическая культура»).
+# Правила держим здесь, а не импортируем из texts.py: texts сам импортирует models.
+_SUBJECT_STRIP: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\s*\|.*$"),
+    re.compile(r"\s*\([^)]*\)"),
+)
+_SUBJECT_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^иностранный язык\b.*$"), "иностранный язык"),
+    (re.compile(r"^дискретная математика\b.*$"), "дискретная математика"),
+    (re.compile(r"^теория вероятностей\b.*$"), "теория вероятностей"),
+    (re.compile(r"^(?:адаптивная\s+)?физическая культура\b.*$"), "физическая культура"),
+)
+
+
 def _fold_title(value: str) -> str:
-    return value.strip().lower().replace("ё", "е")
+    return " ".join(value.replace("\u00a0", " ").strip().lower().replace("ё", "е").split())
+
+
+def _subject_key(value: str) -> str:
+    result = _fold_title(value)
+    for pattern in _SUBJECT_STRIP:
+        result = pattern.sub("", result)
+    result = " ".join(result.split())
+    for pattern, canonical in _SUBJECT_ALIASES:
+        result = pattern.sub(canonical, result)
+    return result
+
+
+def _slot_key(lesson: Lesson) -> _SlotKey:
+    return (
+        lesson.date,
+        lesson.starts_at.replace(second=0, microsecond=0),
+        lesson.ends_at.replace(second=0, microsecond=0),
+        _subject_key(lesson.discipline),
+    )
 
 
 def _merged_exam(exam: Lesson, regulars: Sequence[Lesson]) -> Lesson:
@@ -147,13 +182,7 @@ def merge_slot_exams(lessons: Sequence[Lesson]) -> list[Lesson]:
     grouped: defaultdict[_SlotKey, list[Lesson]] = defaultdict(list)
     for lesson in lessons:
         if not lesson.is_retake:
-            key: _SlotKey = (
-                lesson.date,
-                lesson.starts_at,
-                lesson.ends_at,
-                _fold_title(lesson.discipline),
-            )
-            grouped[key].append(lesson)
+            grouped[_slot_key(lesson)].append(lesson)
 
     result: list[Lesson] = []
     emitted: set[_SlotKey] = set()
@@ -161,7 +190,7 @@ def merge_slot_exams(lessons: Sequence[Lesson]) -> list[Lesson]:
         if lesson.is_retake:
             result.append(lesson)
             continue
-        key = (lesson.date, lesson.starts_at, lesson.ends_at, _fold_title(lesson.discipline))
+        key = _slot_key(lesson)
         group = grouped[key]
         exams = [item for item in group if item.is_exam]
         regulars = [item for item in group if not item.is_exam]

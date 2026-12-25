@@ -238,6 +238,16 @@ def _room_or_none(room: str | None) -> str:
     return _esc(format_room(room)) or "аудитория не указана"
 
 
+def _building_or_none(building: str | None) -> str:
+    trimmed = _norm_opt(building)
+    if trimmed is None:
+        return "корпус не указан"
+    # Сырое название с сайта уже может начинаться с «Корпус ...» — не дублируем префикс.
+    if trimmed.casefold().startswith("корп"):
+        return _esc(trimmed)
+    return _esc(BUILDING_TAG.format(trimmed))
+
+
 def _norm_opt(value: str | None) -> str | None:
     if value is None:
         return None
@@ -253,27 +263,39 @@ def _describe(event: ChangeEvent) -> str:
         to_time = event.to_time.strip()
         from_room = _norm_opt(event.from_room)
         to_room = _norm_opt(event.to_room)
+        from_building = _norm_opt(event.from_building)
+        to_building = _norm_opt(event.to_building)
         time_changed = from_time != to_time
         room_changed = from_room != to_room
+        building_changed = from_building != to_building
         was: list[str] = []
         now: list[str] = []
         if time_changed:
             was.append(_times(from_time))
             now.append(_times(to_time))
+        if building_changed:
+            was.append(_building_or_none(from_building))
+            now.append(_building_or_none(to_building))
         if room_changed:
             was.append(_room_or_none(from_room))
             now.append(_room_or_none(to_room))
         if not was:
             was.extend((_times(from_time), _room_or_none(from_room)))
             now.extend((_times(to_time), _room_or_none(to_room)))
-        if event.retake:
+        if time_changed:
+            head = "🔄 <b>Перенос пересдачи:</b>" if event.retake else "🔄 <b>Перенос:</b>"
+        elif building_changed:
             head = (
-                "🔄 <b>Перенос пересдачи:</b>"
-                if time_changed
-                else "🚪 <b>Другая аудитория (пересдача):</b>"
+                "🏢 <b>Другой корпус (пересдача):</b>"
+                if event.retake
+                else "🏢 <b>Другой корпус:</b>"
             )
         else:
-            head = "🔄 <b>Перенос:</b>" if time_changed else "🚪 <b>Другая аудитория:</b>"
+            head = (
+                "🚪 <b>Другая аудитория (пересдача):</b>"
+                if event.retake
+                else "🚪 <b>Другая аудитория:</b>"
+            )
         # Without a time change the lesson is identified by its time instead.
         suffix = "" if time_changed else f" ({_start(to_time)})"
         return f"{head} {title}{suffix}\n<s>{', '.join(was)}</s> → <b>{', '.join(now)}</b>"

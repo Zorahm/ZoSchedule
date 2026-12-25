@@ -7,7 +7,9 @@ import datetime as dt
 import pytest
 from pydantic import SecretStr
 
+from app import moscow
 from app.bot import store as bot_store
+from app.models.domain import Lesson
 from app.render.pictures import PictureBuilder
 from app.bot.service import BotService
 from app.config import AppConfig, BotConfig
@@ -173,3 +175,85 @@ async def test_go_during_the_lessons_shows_today_until_they_end(
     assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, среда")
     assert ("delete", today_photo) in telegram.calls
     assert _posted_days(ahead_config) == [WEDNESDAY]
+
+
+def _lesson(day: dt.date, slot: str = "08:30", *, kind: str = "лекция") -> Lesson:
+    start_h, start_m = (int(part) for part in slot.split(":"))
+    starts = dt.datetime(day.year, day.month, day.day, start_h, start_m, tzinfo=moscow.MOSCOW)
+    ends = starts + dt.timedelta(minutes=90)
+    return Lesson(
+        source_id=f"l-{day.isoformat()}-{slot}",
+        date=day,
+        starts_at=starts,
+        ends_at=ends,
+        time_label=f"{starts:%H:%M}-{ends:%H:%M}",
+        discipline="Математика",
+        discipline_id=None,
+        kind=kind,
+        badge="ЛЕК",
+        room="201",
+        building="Сокол",
+        building_short="Л-к.1",
+        teacher="Иванов И. И.",
+        stream=(),
+        dedup_index=0,
+        position=1,
+    )
+
+
+async def test_long_break_stays_silent_and_resumes_when_lessons_return(
+    bot: BotService, ahead_config: AppConfig, telegram: FakeTelegram, at: Clock
+) -> None:
+    dec26 = dt.date(2026, 12, 26)  # Saturday, last lesson day
+    jan21 = dt.date(2027, 1, 21)  # Thursday before resumption day
+    jan22 = dt.date(2027, 1, 22)  # Friday, first lesson day back
+
+    at(dec26, "07:00")
+    ScheduleService(ahead_config).store_lessons([_lesson(dec26), _lesson(jan22)])
+    await bot.post_week(force=True)
+    old_week_id = telegram.calls[0][1]
+    telegram.calls.clear()
+    telegram.captions.clear()
+
+    # Dec 27..Jan 20 stay quiet except Sunday Jan 17, which posts the week containing Jan 22.
+    for offset in range(1, (jan21 - dec26).days):
+        at(dec26 + dt.timedelta(days=offset), "07:00")
+        await bot.tick()
+
+    assert telegram.captions == ["📅 <b>Неделя: 18-23 января</b>"]
+    assert ("delete", old_week_id) in telegram.calls
+    assert _posted_days(ahead_config) == []
+
+    # On Thursday Jan 21 morning, tomorrow (Jan 22) has lessons again: post it.
+    at(jan21, "07:00")
+    await bot.tick()
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, пятница, 22 января")
+    assert _posted_days(ahead_config) == [jan22]
+
+
+async def test_isolated_day_off_and_retake_day_still_post(
+    bot: BotService, ahead_config: AppConfig, telegram: FakeTelegram, at: Clock
+) -> None:
+    fri = dt.date(2026, 12, 18)
+    mon = dt.date(2026, 12, 21)
+    wed = dt.date(2026, 12, 23)
+    jan12 = dt.date(2027, 1, 12)  # retake-only day inside a long break
+
+    ScheduleService(ahead_config).store_lessons(
+        [_lesson(fri), _lesson(mon), _lesson(wed), _lesson(jan12, kind="пересдача")]
+    )
+
+    # Saturday between Friday and Monday still gets posted as "Выходной".
+    at(fri, "12:00")
+    assert await bot.post_today() is True
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, суббота, 19 декабря")
+
+    # Tuesday between Monday and Wednesday still gets posted as "Выходной".
+    at(mon, "12:00")
+    assert await bot.post_today() is True
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, вторник, 22 декабря")
+
+    # Retake-only day inside the break is still announced once.
+    at(dt.date(2027, 1, 11), "07:00")
+    assert await bot.post_today() is True
+    assert telegram.captions[-1].startswith("📅 <b>Завтра</b>, вторник, 12 января")

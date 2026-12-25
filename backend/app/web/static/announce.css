@@ -1,0 +1,37 @@
+/* Экран отправки оповещений от имени бота. */
+#pane-announce { overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.an-top { padding-bottom: 8px; }
+.an-body { display: flex; flex-direction: column; gap: 12px; padding: 2px var(--gut) 24px; }
+.an-card { display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  border: 1px solid var(--frame); border-radius: var(--r); background: var(--surface); }
+.an-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.an-label { font: 600 12px/1 var(--f-body); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.an-count { font-size: 12px; color: var(--muted); }
+.an-count.warn { color: var(--warn); font-weight: 600; }
+.an-text { width: 100%; min-height: 152px; resize: vertical; padding: 12px;
+  border: 1px solid var(--frame); border-radius: 12px; background: var(--bg); color: var(--ink);
+  font: 400 15px/1.45 var(--f-body); }
+.an-text::placeholder { color: var(--muted); }
+.an-media-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.an-attach { height: 38px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
+.an-attach svg { width: 16px; height: 16px; flex: none; }
+.an-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.an-thumbs[hidden], .an-status[hidden] { display: none; }
+.an-thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--frame); background: var(--zebra); }
+.an-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.an-thumb-del { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(18, 18, 18, .72); color: #fff; }
+.an-thumb-del svg { width: 13px; height: 13px; }
+.an-help { border-top: 1px solid var(--line); padding-top: 8px; }
+.an-help summary { font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; list-style-position: inside; }
+.an-help-body { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--zebra);
+  color: var(--muted); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.an-status { display: flex; flex-direction: column; gap: 2px; padding: 11px 13px;
+  border-radius: 12px; border: 1px solid var(--present-line); background: var(--present-bg); color: var(--present-ink); }
+.an-status.warn { border-color: var(--note-line); background: var(--note-bg); color: var(--warn); }
+.an-status-t { font-size: 14px; font-weight: 600; }
+.an-status-d { font-size: 12.5px; opacity: .9; }
+#pane-announce .err { padding: 0 2px; min-height: 0; }
+#pane-announce .err:empty { display: none; }
+.an-send { margin-top: 2px; }

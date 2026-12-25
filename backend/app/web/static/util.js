@@ -55,6 +55,7 @@
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     schedule: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 12.5h8M8 16h5"/>',
     journal: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9 9.5l2 2 4-4M9 16h6"/>',
+    announce: '<path d="M4 13.5v-3a1.5 1.5 0 0 1 1.5-1.5H9l7-4v14l-7-4H5.5A1.5 1.5 0 0 1 4 13.5Z"/><path d="M9 15l1.2 4.5"/><path d="M18.8 9.2a4 4 0 0 1 0 5.6"/>',
     pin: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
     prev: '<path d="M14.5 6l-6 6 6 6"/>',
     next: '<path d="M9.5 6l6 6-6 6"/>',

@@ -21,7 +21,9 @@ from aiogram.methods import (
     GetUpdates,
     PinChatMessage,
     SendDocument,
+    SendMediaGroup,
     SendMessage,
+    SendRichMessage,
     SetChatMenuButton,
     SendPhoto,
     SetMyCommands,
@@ -103,6 +105,10 @@ class FakeTelegram:
         """The chat and file name of every document sent, in order."""
         self.menu_buttons: list[str] = []
         """The chat of every menu button set."""
+        self.rich_messages: list[tuple[str, str | None, int]] = []
+        """(chat_id, markdown, media_count) of every Rich Message sent."""
+        self.media_groups: list[tuple[str, int, str | None]] = []
+        """(chat_id, photo_count, first_caption) of every media group sent."""
         self.tried: list[str] = []
         """Every method asked for, failed or not, by class name."""
         self._next = 100
@@ -196,6 +202,32 @@ class FakeTelegram:
             assert isinstance(method.document, InputFile)
             self.documents.append((str(method.chat_id), method.document.filename or ""))
             return sent
+        if isinstance(method, SendRichMessage):
+            sent = self._new_message(method.chat_id)
+            self.calls.append(("rich", sent.message_id))
+            self.rich_messages.append((
+                str(method.chat_id),
+                method.rich_message.markdown,
+                len(method.rich_message.media or ()),
+            ))
+            self.threads.append(method.message_thread_id)
+            self.silent.append(method.disable_notification)
+            self.chats.append(str(method.chat_id))
+            return sent
+        if isinstance(method, SendMediaGroup):
+            messages: list[Message] = []
+            first_caption: str | None = None
+            for index, item in enumerate(method.media):
+                msg = self._new_message(method.chat_id)
+                messages.append(msg)
+                if index == 0:
+                    first_caption = getattr(item, "caption", None)
+            self.calls.append(("media_group", messages[0].message_id))
+            self.media_groups.append((str(method.chat_id), len(method.media), first_caption))
+            self.threads.append(method.message_thread_id)
+            self.silent.append(method.disable_notification)
+            self.chats.append(str(method.chat_id))
+            return messages
         if isinstance(method, SetChatMenuButton):
             self.menu_buttons.append(str(method.chat_id))
             return True

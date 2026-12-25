@@ -49,6 +49,7 @@ class ScheduleOut(BaseModel):
     now: dt.datetime
     group: str
     headman: bool
+    trusted: bool = False
     published_to: dt.date | None
     days: list[ScheduleDay]
 
@@ -97,6 +98,7 @@ def build(
     end: dt.date,
     headman: bool,
     now: dt.datetime,
+    trusted: bool = False,
 ) -> ScheduleOut:
     check_span(start, end, now.date())
     days = [_day(conn, start + dt.timedelta(days=offset), now.date()) for offset in range((end - start).days + 1)]
@@ -105,6 +107,7 @@ def build(
         now=now,
         group=group,
         headman=headman,
+        trusted=trusted,
         published_to=latest.covered_to if latest else None,
         days=days,
     )

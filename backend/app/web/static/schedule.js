@@ -6,7 +6,7 @@
   var h = Zo.h;
 
   var POLL_MS = 120000, SWIPE_PX = 56, GAP_MIN = 30;
-  var S = { days: {}, loaded: {}, sel: null, today: null, group: '', headman: false, publishedTo: null, min: null, max: null };
+  var S = { days: {}, loaded: {}, sel: null, today: null, group: '', headman: false, trusted: false, publishedTo: null, min: null, max: null };
   var root, top, list, started = false, swipe = null;
 
   /* ---------- границы и месяцы ---------- */
@@ -26,7 +26,7 @@
     if (S.loaded[key]) return;
     var data = await Zo.api.schedule(monthStart(key), monthEnd(key));
     Zo.syncClock(data.now);
-    S.group = data.group; S.headman = data.headman; S.publishedTo = data.published_to;
+    S.group = data.group; S.headman = data.headman; S.trusted = !!data.trusted; S.publishedTo = data.published_to;
     data.days.forEach(function (day) { S.days[day.date] = day; });
     S.loaded[key] = true;
   }
@@ -207,11 +207,11 @@
       S.loaded = {}; S.days = {};
       var first = await Zo.api.schedule();
       Zo.syncClock(first.now);
-      S.today = Zo.today(); S.group = first.group; S.headman = first.headman;
+      S.today = Zo.today(); S.group = first.group; S.headman = first.headman; S.trusted = !!first.trusted;
       setBounds();
       await select(S.sel && S.sel >= S.min ? S.sel : S.today, true);
       started = true;
-      if (Zo.shell) Zo.shell.headman(S.headman);
+      if (Zo.shell) Zo.shell.setAccess(S.headman, S.trusted);
     } catch (e) {
       top.replaceChildren();
       failure(e, start);

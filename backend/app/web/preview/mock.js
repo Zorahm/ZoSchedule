@@ -116,7 +116,10 @@
     schedule: function (from, to) {
       var start = from || Zo.monday(BASE.date), end = to || Zo.addDays(start, 6), days = [];
       for (var d = start; d <= end; d = Zo.addDays(d, 1)) days.push(scheduleDay(d));
-      return delay({ now: nowIso(), group: 'ОККИПд-307', headman: !/[?&]guest/.test(location.search + location.hash), published_to: PUBLISHED_TO, days: days });
+      var query = location.search + location.hash;
+      var isGuest = /[?&]guest/.test(query);
+      var isHeadmanOnly = /[?&]headman/.test(query);
+      return delay({ now: nowIso(), group: 'ОККИПд-307', headman: !isGuest, trusted: !isGuest && !isHeadmanOnly, published_to: PUBLISHED_TO, days: days });
     },
     marks: function (date, changes) {
       var cells = seed(date, pairsOf(date));
@@ -131,6 +134,12 @@
     saveRoster: function (list) {
       roster = list.map(function (row) { return { id: row.id || nextId++, name: row.name }; });
       return delay({ students: sortedRoster() });
+    },
+    announce: function (formData) {
+      var text = String(formData.get('text') || '');
+      var rich = formData.get('rich') === '1';
+      var hasMd = /[*_#`~|>\[\]]/.test(text);
+      return delay({ total: 1, sent: 1, mode: rich && hasMd ? 'rich' : 'standard', pin_failed: 0, errors: [] });
     },
   };
 })();

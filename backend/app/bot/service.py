@@ -31,6 +31,7 @@ from aiogram import Bot
 from app import moscow
 from app.attendance.models import JournalDay
 from app.bot import errors
+from app.bot.announcements import AnnouncementPhoto, AnnouncementResult, Announcer
 from app.bot.context import BotContext
 from app.bot.posting import Poster
 from app.bot.refresh import Refresher, SnapshotRefresher
@@ -74,6 +75,7 @@ class BotService:
         self._updater = Updater(self._ctx)
         self._remover = Remover(self._ctx)
         self._reports = ReportSender(self._ctx)
+        self._announcer = Announcer(self._ctx)
         self._retry_at: dict[str, dt.datetime] = {}
 
     # -- who and what ---------------------------------------------------------
@@ -133,6 +135,16 @@ class BotService:
 
     async def pin_journal_button(self, user_id: int) -> None:
         await self._reports.pin_journal_button(user_id, self.web_url)
+
+    async def send_announcement(
+        self,
+        text: str,
+        photos: list[AnnouncementPhoto],
+        *,
+        pin: bool = False,
+        rich: bool = True,
+    ) -> AnnouncementResult:
+        return await self._announcer.send(text, photos, pin=pin, rich=rich)
 
     # -- curator's corrections ------------------------------------------------
 
@@ -275,8 +287,7 @@ class BotService:
         if now.time() >= bot.today_at:
             await self._guarded(f"cleanup:{chat}", lambda: self.cleanup(now.date(), target=target))
         # On Sunday with `day_ahead` both are due at once: the week goes first, Monday's picture under it.
-        if now.weekday() == 6 and now.time() >= bot.week_at:
-            await self._guarded(f"week:{chat}", lambda: self.post_week(target=target))
+        await self._guarded(f"week:{chat}", lambda: self._poster.post_week_when_due(target, now))
         await self._guarded(f"today:{chat}", lambda: self._poster.post_today_when_due(target))
         await self._guarded(f"finished:{chat}", lambda: self.retire_finished_days(target=target))
         await self._guarded(f"changes:{chat}", lambda: self.announce_changes(target=target))

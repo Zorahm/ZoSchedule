@@ -131,6 +131,24 @@ async def test_a_student_sees_only_the_schedule(open_app: Open) -> None:
     assert not await page.locator("#pane-journal").is_visible()
 
 
+async def test_owner_sees_announcement_tab_with_pin_off_by_default(open_app: Open) -> None:
+    headman_page = await open_app("?headman")
+    assert await headman_page.locator(".nav .tab").count() == 2
+    assert await headman_page.get_by_role("button", name="Оповещение").count() == 0
+
+    owner_page = await open_app("")
+    assert await owner_page.locator(".nav .tab").count() == 3
+    await owner_page.get_by_role("button", name="Оповещение").click()
+    await owner_page.wait_for_selector(".an-text")
+    assert await owner_page.get_by_role("switch", name="Rich Markdown").get_attribute("aria-checked") == "true"
+    assert await owner_page.get_by_role("switch", name="Закрепить в чате").get_attribute("aria-checked") == "false"
+    await owner_page.locator(".an-text").fill("# Важно\n\n**Тест**")
+    await owner_page.get_by_role("button", name="Отправить").click()
+    await owner_page.locator(".an-status").wait_for(state="visible")
+    assert "Rich Markdown" in await owner_page.locator(".an-status").inner_text()
+    await _clean(owner_page, "оповещение")
+
+
 async def test_the_kind_of_a_lesson_is_colored_and_sits_at_the_right_edge(open_app: Open) -> None:
     page = await open_app("")
 

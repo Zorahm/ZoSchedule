@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol, TypeVar
 
-from aiohttp import web
+from aiohttp import BodyPartReader, web
 from pydantic import BaseModel, ValidationError
 
 from app import moscow
@@ -30,6 +30,16 @@ from app.attendance.models import (
     RosterOut,
 )
 from app.attendance.report import ReportError
+from app.bot.announcements import (
+    MAX_PHOTO_BYTES,
+    MAX_PHOTOS,
+    MAX_TOTAL_BYTES,
+    AnnouncementError,
+    AnnouncementPhoto,
+    AnnouncementResult,
+    detect_image_ext,
+    validate_announcement,
+)
 from app.config import AppConfig
 from app.db import connect
 from app.web import assets, schedule
@@ -40,6 +50,7 @@ logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
 FONTS_DIR = Path(__file__).resolve().parents[1] / "render" / "assets" / "fonts"
 _MAX_BODY = 256 * 1024
+_MAX_UPLOAD_BODY = 20 * 1024 * 1024
 
 _CONFIG = web.AppKey("config", AppConfig)
 
@@ -54,9 +65,18 @@ Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
 class ReportSender(Protocol):
-    """Что серверу нужно от бота: нарисовать день и прислать файлом пользователю."""
+    """Что серверу нужно от бота: отчёт посещаемости и ручные оповещения в группы."""
 
     async def send_attendance_report(self, user_id: int, day: JournalDay, *, titles: bool) -> None: ...
+
+    async def send_announcement(
+        self,
+        text: str,
+        photos: list[AnnouncementPhoto],
+        *,
+        pin: bool = False,
+        rich: bool = True,
+    ) -> AnnouncementResult: ...
 
 
 _SENDER = web.AppKey("sender", ReportSender)
@@ -87,6 +107,8 @@ async def _errors(request: web.Request, handler: Handler) -> web.StreamResponse:
         return _error(422, "roster", str(error))
     except ReportError as error:
         return _error(error.status, "report", error.message)
+    except AnnouncementError as error:
+        return _error(error.status, "announce", error.message)
     except ValidationError as error:
         return _error(422, "invalid", _first_problem(error))
     except ValueError as error:
@@ -114,6 +136,10 @@ def _is_headman(request: web.Request, user: TelegramUser) -> bool:
     return user.id in set(config.bot.headmen) | set(config.bot.trusted_users)
 
 
+def _is_trusted(request: web.Request, user: TelegramUser) -> bool:
+    return user.id in set(request.app[_CONFIG].bot.trusted_users)
+
+
 def _login(request: web.Request) -> TelegramUser:
     """Вошедший староста. Не староста и не доверенный — отказ."""
     user = _verified(request)
@@ -123,11 +149,27 @@ def _login(request: web.Request) -> TelegramUser:
     return user
 
 
+def _login_trusted(request: web.Request) -> TelegramUser:
+    """Владелец бота: ручные оповещения от его имени закрыты даже для старост."""
+    user = _verified(request)
+    if not _is_trusted(request, user):
+        logger.warning("Оповещение: отказ пользователю %s, его нет в trusted_users", user.id)
+        raise AuthError("forbidden", "Оповещения доступны только владельцу бота.", 403)
+    return user
+
+
 def _for_headmen(handler: Callable[[web.Request, TelegramUser], Awaitable[web.Response]]) -> Handler:
     """Ручка API видит только вошедшего: забыть проверку в новой ручке нельзя."""
 
     async def wrapper(request: web.Request) -> web.StreamResponse:
         return await handler(request, _login(request))
+
+    return wrapper
+
+
+def _for_trusted(handler: Callable[[web.Request, TelegramUser], Awaitable[web.Response]]) -> Handler:
+    async def wrapper(request: web.Request) -> web.StreamResponse:
+        return await handler(request, _login_trusted(request))
 
     return wrapper
 
@@ -155,7 +197,72 @@ async def _json(request: web.Request, model: type[_Model]) -> _Model:
         raw = await request.read()
     except web.HTTPRequestEntityTooLarge:
         raise ReportError("Слишком большой запрос.", 413) from None
+    if len(raw) > _MAX_BODY:
+        raise ReportError("Слишком большой запрос.", 413)
     return model.model_validate_json(raw)
+
+
+class _AnnounceBody(BaseModel):
+    text: str = ""
+    pin: bool = False
+    rich: bool = True
+
+
+def _flag(raw: str, *, default: bool) -> bool:
+    value = raw.strip().lower()
+    if not value:
+        return default
+    return value in ("1", "true", "yes", "on")
+
+
+async def _read_part(part: BodyPartReader, *, limit: int) -> bytes:
+    buf = bytearray()
+    while True:
+        chunk = await part.read_chunk(64 * 1024)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > limit:
+            raise AnnouncementError("Файл слишком большой (максимум 5 МБ).", 413)
+    return bytes(buf)
+
+
+async def _parse_announce(request: web.Request) -> tuple[str, list[AnnouncementPhoto], bool, bool]:
+    if not request.content_type.startswith("multipart/"):
+        body = await _json(request, _AnnounceBody)
+        return body.text, [], body.pin, body.rich
+
+    reader = await request.multipart()
+    text = ""
+    pin = False
+    rich = True
+    photos: list[AnnouncementPhoto] = []
+    total_bytes = 0
+    while True:
+        part = await reader.next()
+        if part is None:
+            break
+        if not isinstance(part, BodyPartReader):
+            continue
+        name = part.name or ""
+        if name == "text":
+            text = (await _read_part(part, limit=_MAX_BODY)).decode("utf-8", errors="replace")
+        elif name == "pin":
+            pin = _flag(await part.text(encoding="utf-8"), default=False)
+        elif name == "rich":
+            rich = _flag(await part.text(encoding="utf-8"), default=True)
+        elif name in ("photos", "photo"):
+            if len(photos) >= MAX_PHOTOS:
+                raise AnnouncementError(f"Можно прикрепить не больше {MAX_PHOTOS} картинок.")
+            data = await _read_part(part, limit=MAX_PHOTO_BYTES)
+            total_bytes += len(data)
+            if total_bytes > MAX_TOTAL_BYTES:
+                raise AnnouncementError("Суммарный размер картинок превышает 15 МБ.", 413)
+            ext = detect_image_ext(data)
+            if ext is None:
+                raise AnnouncementError("Поддерживаются только картинки JPEG, PNG и WEBP.")
+            photos.append(AnnouncementPhoto(data=data, filename=f"photo_{len(photos) + 1}.{ext}"))
+    return text, photos, pin, rich
 
 
 def _day_arg(request: web.Request, name: str) -> dt.date | None:
@@ -195,6 +302,7 @@ async def _schedule(request: web.Request) -> web.StreamResponse:
             start=start,
             end=end,
             headman=_is_headman(request, user),
+            trusted=_is_trusted(request, user),
             now=now,
         )
     return web.json_response(result.model_dump(mode="json"))
@@ -240,6 +348,36 @@ async def _report(request: web.Request, user: TelegramUser) -> web.Response:
     return web.json_response({"sent": True})
 
 
+async def _announce(request: web.Request, user: TelegramUser) -> web.Response:
+    sender = request.app[_SENDER]
+    text, photos, pin, rich = await _parse_announce(request)
+    validate_announcement(text.strip(), photos)
+    result = await sender.send_announcement(text, photos, pin=pin, rich=rich)
+    logger.info(
+        "Оповещение от %s: %d/%d, режим=%s, pin=%s, фото=%d",
+        user.id,
+        result.sent,
+        result.total,
+        result.mode,
+        pin,
+        len(photos),
+    )
+    payload = {
+        "total": result.total,
+        "sent": result.sent,
+        "mode": result.mode,
+        "pin_failed": result.pin_failed,
+        "errors": result.errors,
+    }
+    if result.sent == 0:
+        detail = result.errors[0] if result.errors else "Telegram не принял сообщение."
+        return web.json_response(
+            {"error": "announce_failed", "message": f"Не удалось отправить: {detail}", **payload},
+            status=502,
+        )
+    return web.json_response(payload)
+
+
 async def _health(_: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
@@ -276,7 +414,7 @@ def build_app(
     internal_app: web.Application | None = None,
 ) -> web.Application:
     app = web.Application(
-        middlewares=[_headers, _errors], client_max_size=_MAX_BODY
+        middlewares=[_headers, _errors], client_max_size=_MAX_UPLOAD_BODY
     )
     app[_CONFIG] = config
     app[_SENDER] = sender
@@ -287,6 +425,7 @@ def build_app(
     app.router.add_get("/api/roster", _for_headmen(_roster_get))
     app.router.add_put("/api/roster", _for_headmen(_roster_put))
     app.router.add_post("/api/report", _for_headmen(_report))
+    app.router.add_post("/api/announce", _for_trusted(_announce))
     if internal_app is not None:
         app.add_subapp("/internal", internal_app)
     _static_routes(app)

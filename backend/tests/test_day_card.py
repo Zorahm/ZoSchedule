@@ -97,6 +97,56 @@ async def test_zachet_merges_with_same_slot_regular_lesson(
     assert '<div class="card k-red exam">' in day_page
 
 
+def test_sport_variant_titles_merge_with_same_slot_zachet_but_other_subjects_stay() -> None:
+    from app import moscow
+    from app.models.domain import Lesson, merge_slot_exams
+
+    day = dt.date(2026, 12, 22)
+    starts = dt.datetime(2026, 12, 22, 11, 50, tzinfo=moscow.MOSCOW)
+    ends = dt.datetime(2026, 12, 22, 13, 20, tzinfo=moscow.MOSCOW)
+    seminar = Lesson(
+        source_id="sport-sem",
+        date=day,
+        starts_at=starts,
+        ends_at=ends,
+        time_label="11:50-13:20",
+        discipline="Физическая культура и спорт",
+        discipline_id=None,
+        kind="семинар",
+        badge="СЕМ",
+        room="Зал",
+        building="Сокол",
+        building_short="Л-к.1",
+        teacher="Шпилев Анатолий Сергеевич",
+        stream=(),
+        dedup_index=0,
+        position=1,
+    )
+    zachet = seminar.model_copy(
+        update={
+            "source_id": "sport-zach",
+            "discipline": "Физическая культура/ Адаптивная физическая культура",
+            "kind": "зачёт",
+            "badge": "ЗАЧ",
+            "teacher": None,
+            "room": None,
+            "starts_at": starts.replace(second=5),
+        }
+    )
+    other = seminar.model_copy(
+        update={
+            "source_id": "db-zach",
+            "discipline": "Базы данных",
+            "kind": "зачёт",
+            "badge": "ЗАЧ",
+        }
+    )
+    merged = merge_slot_exams([seminar, zachet, other])
+    assert len(merged) == 2
+    assert merged[0].is_exam and merged[0].teacher == "Шпилев Анатолий Сергеевич" and merged[0].room == "Зал"
+    assert merged[1].discipline == "Базы данных"
+
+
 async def test_each_card_carries_a_badge_in_its_colour(bot_config: AppConfig, at: Clock) -> None:
     at(TUESDAY)
     body = await _body(bot_config, TUESDAY)  # lab, practice, lecture, lecture

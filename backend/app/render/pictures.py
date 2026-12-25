@@ -91,9 +91,11 @@ class PictureBuilder:
             lessons = store.load_lessons(conn, older.id, start=day.date, end=day.date)
             days[index] = build_days(lessons, older, day.date, 1, group=group)[0]
 
-    async def week(self, monday: dt.date) -> Picture | None:
+    async def week(self, monday: dt.date, *, skip_empty: bool = False) -> Picture | None:
         loaded = self._load(monday, WEEK_DAYS)
         if loaded is None:
+            return None
+        if skip_empty and not any(day.lessons or day.retakes for day in loaded.days):
             return None
         look = self._theme()
         html = templates.week_html(loaded.days, loaded.header, look)
@@ -113,6 +115,23 @@ class PictureBuilder:
             ),
         )
 
+    def _is_single_day_off(self, day: dt.date, view: DayView) -> bool:
+        """Одиночный выходной между учебными днями (без воскресенья) или день с пересдачей.
+
+        Длинная пауза (каникулы) не должна превращаться в ежедневную рассылку «Выходной».
+        """
+        if view.retakes:
+            return True
+        prev_day = day - dt.timedelta(days=2 if day.weekday() == 0 else 1)
+        next_day = day + dt.timedelta(days=2 if day.weekday() == 5 else 1)
+        loaded = self._load(prev_day, (next_day - prev_day).days + 1)
+        if loaded is None:
+            return False
+        by_date = {item.date: item for item in loaded.days}
+        prev_view = by_date.get(prev_day)
+        next_view = by_date.get(next_day)
+        return bool(prev_view and prev_view.lessons and next_view and next_view.lessons)
+
     def day_end(self, day: dt.date) -> str | None:
         """When the day's last lesson ends, "HH:MM", without rendering; None if it has none."""
         loaded = self._load(day, 1)
@@ -125,16 +144,20 @@ class PictureBuilder:
     ) -> Picture | None:
         """None when there is nothing worth posting: no data, unpublished, or a day off.
 
-        `day_off` lets a published day without lessons through: "Выходной" is news when
-        the chat is told a day ahead. An unpublished day stays out either way.
+        `day_off` lets a single published day off between lesson days (or a retake-only
+        day) through: a lone "Выходной" is news when the chat plans a day ahead, while a
+        long break stays quiet. An unpublished day stays out either way.
         """
         monday = week_monday(day)
         loaded = self._load(monday, 7)
         if loaded is None:
             return None
         view = loaded.days[day.weekday()]
-        if not force and (view.coverage == "unpublished" or not (view.lessons or day_off)):
-            return None
+        if not force:
+            if view.coverage == "unpublished":
+                return None
+            if not view.lessons and not (day_off and self._is_single_day_off(day, view)):
+                return None
         strip = loaded.days[:WEEK_DAYS]
         look = self._theme()
         html = templates.day_html(view, strip, loaded.header, look)

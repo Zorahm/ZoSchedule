@@ -31,6 +31,24 @@ class Poster:
     async def post_week(self, *, force: bool = False, target: Target | None = None) -> bool:
         return any([await self._post_week_to(t, force=force) for t in self._ctx.scope(target)])
 
+    async def post_week_when_due(self, target: Target, now: dt.datetime) -> None:
+        if now.weekday() == _SUNDAY and now.time() >= self._ctx.config.bot.week_at:
+            await self.post_week(target=target)
+            return
+        if now.time() < self._ctx.config.bot.today_at:
+            return
+        # Если в воскресенье неделя была пустой и пропустилась, досылаем её,
+        # как только на ней внезапно появились пары (учитывая старый закреп).
+        monday = target_monday(now.date())
+        with connect(self._ctx.config.db_path) as conn:
+            if bot_store.find(conn, chat_id=target.chat, kind="week", day=monday):
+                return
+            weeks = bot_store.all_of_kind(
+                conn, chat_id=target.chat, kind="week", include_removed=True
+            )
+        if any(message.day < monday for message in weeks):
+            await self.post_week(target=target)
+
     async def _post_week_to(self, target: Target, *, force: bool) -> bool:
         ctx = self._ctx
         monday = target_monday(moscow.today())
@@ -42,9 +60,10 @@ class Poster:
             )
 
         await self._refresher.refresh_once(f"week:{monday}")
-        picture = await ctx.pictures.week(monday)
+        # Пустую неделю по расписанию не закрепляем: на каникулах остаётся старый закреп.
+        picture = await ctx.pictures.week(monday, skip_empty=not force)
         if picture is None:
-            logger.warning("Нет ни одного снимка: неделя не отправлена")
+            logger.info("Неделя %s пропущена: снимка нет или на ней нет пар", monday)
             return False
 
         message_id = await ctx.send_photo(target, picture, await ctx.open_button())
@@ -91,8 +110,8 @@ class Poster:
                 return False
 
         await self._refresher.refresh_once(f"today:{day}")
-        # With `day_ahead` the chat plans by the next day: a day off is told as "Выходной",
-        # otherwise silence before it is indistinguishable from a bot that is down.
+        # With `day_ahead` the chat plans by the next day: an isolated day off (or retake)
+        # is told as "Выходной", while a long break stays silent (see `PictureBuilder.today`).
         picture = await self._ctx.pictures.today(
             day, force=force, day_off=self._ctx.config.bot.day_ahead
         )

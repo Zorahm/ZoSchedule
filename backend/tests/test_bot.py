@@ -119,6 +119,38 @@ def test_room_only_change_says_so_and_names_the_time() -> None:
     assert "10:20-11:50" not in message  # the time did not change, so it is not a was/now
 
 
+def test_building_change_formats_all_combinations() -> None:
+    when = dt.datetime(2026, 9, 29, tzinfo=moscow.MOSCOW)
+    day = dt.date(2026, 9, 30)
+
+    only_building = Moved(
+        id=1, detected_at=when, date=day, discipline="Физика",
+        from_time="10:20-11:50", to_time="10:20-11:50",
+        from_building="Сокол", to_building="Варшавская",
+    )
+    (msg_only,) = texts.format_changes([only_building])
+    assert "Другой корпус:</b> Физика (10:20)" in msg_only
+    assert "<s>корп. Сокол</s> → <b>корп. Варшавская</b>" in msg_only
+
+    with_room = only_building.model_copy(
+        update={"from_room": "305", "to_room": "210", "retake": True}
+    )
+    (msg_room,) = texts.format_changes([with_room])
+    assert "Другой корпус (пересдача):</b> Физика (10:20)" in msg_room
+    assert "<s>корп. Сокол, ауд. 305</s> → <b>корп. Варшавская, ауд. 210</b>" in msg_room
+
+    with_time = with_room.model_copy(update={"to_time": "12:10-13:40", "retake": False})
+    (msg_time,) = texts.format_changes([with_time])
+    assert "Перенос:</b> Физика\n" in msg_time
+    assert "<s>10:20-11:50, корп. Сокол, ауд. 305</s> → <b>12:10-13:40, корп. Варшавская, ауд. 210</b>" in msg_time
+
+    raw_and_missing = only_building.model_copy(
+        update={"from_building": None, "to_building": "Корпус <Новый>"}
+    )
+    (msg_raw,) = texts.format_changes([raw_and_missing])
+    assert "<s>корпус не указан</s> → <b>Корпус &lt;Новый&gt;</b>" in msg_raw
+
+
 def test_noop_moved_event_never_renders_blank_was_now() -> None:
     event = Moved(
         id=1,
@@ -313,6 +345,108 @@ async def test_week_is_posted_pinned_and_not_duplicated(
     assert telegram.kinds() == ["photo", "pin"]
 
 
+async def test_empty_week_is_skipped_unless_forced_or_has_retake(
+    bot: BotService, bot_config: AppConfig, telegram: FakeTelegram, at: Clock
+) -> None:
+    empty_sunday = dt.date(2026, 12, 27)
+    retake_monday = dt.date(2027, 1, 4)
+    start = dt.datetime(2027, 1, 4, 10, 0, tzinfo=moscow.MOSCOW)
+    retake = Lesson(
+        source_id="r-1",
+        date=retake_monday,
+        starts_at=start,
+        ends_at=start + dt.timedelta(minutes=90),
+        time_label="10:00-11:30",
+        discipline="Сети",
+        discipline_id=None,
+        kind="пересдача",
+        badge="ПЕР",
+        room="308",
+        building="Сокол",
+        building_short="Л-к.1",
+        teacher="Орлов П. П.",
+        stream=(),
+        dedup_index=0,
+        position=1,
+    )
+    ScheduleService(bot_config).store_lessons([retake])
+
+    # Week 28 Dec - 2 Jan is published (before retake_monday) and completely empty.
+    at(empty_sunday, "07:00")
+    assert await bot.post_week() is False
+    assert telegram.calls == []
+
+    # Forced /go-style call still posts even an empty week.
+    assert await bot.post_week(force=True) is True
+    assert telegram.kinds() == ["photo", "pin"]
+
+    # Week 4-9 Jan has a retake: still posted on Sunday Jan 3.
+    at(dt.date(2027, 1, 3), "07:00")
+    assert await bot.post_week() is True
+    assert telegram.captions[-1].startswith("📅 <b>Неделя: 4-9 января</b>")
+
+
+async def test_skipped_week_posts_midweek_when_a_lesson_suddenly_appears(
+    bot: BotService, bot_config: AppConfig, telegram: FakeTelegram, at: Clock
+) -> None:
+    dec26 = dt.date(2026, 12, 26)
+    dec27 = dt.date(2026, 12, 27)
+    dec28 = dt.date(2026, 12, 28)
+    jan20 = dt.date(2027, 1, 20)
+
+    def lesson(day: dt.date, source_id: str) -> Lesson:
+        start = dt.datetime(day.year, day.month, day.day, 10, 0, tzinfo=moscow.MOSCOW)
+        return Lesson(
+            source_id=source_id,
+            date=day,
+            starts_at=start,
+            ends_at=start + dt.timedelta(minutes=90),
+            time_label="10:00-11:30",
+            discipline="Практика",
+            discipline_id=None,
+            kind="лекция",
+            badge="ЛЕК",
+            room="312",
+            building="Сокол",
+            building_short="Л-к.1",
+            teacher="Иванов И. И.",
+            stream=(),
+            dedup_index=0,
+            position=1,
+        )
+
+    ScheduleService(bot_config).store_lessons([lesson(dec26, "l-dec26"), lesson(jan20, "l-jan20")])
+    at(dec26, "07:00")
+    assert await bot.post_week(force=True) is True
+    old_week_id = telegram.calls[0][1]
+    telegram.calls.clear()
+    telegram.captions.clear()
+
+    # Sunday Dec 27: week 28 Dec - 2 Jan is empty -> skipped, old pin stays.
+    at(dec27, "07:00")
+    await bot.tick()
+    assert telegram.calls == []
+
+    # Monday Dec 28: lesson suddenly appears; wait until today_at before pinning.
+    ScheduleService(bot_config).store_lessons(
+        [lesson(dec26, "l-dec26"), lesson(dec28, "l-dec28"), lesson(jan20, "l-jan20")]
+    )
+    at(dec28, "06:59")
+    await bot.tick()
+    assert "photo" not in telegram.kinds() and "pin" not in telegram.kinds()
+    assert any("Новая пара" in text for text in telegram.texts)
+
+    at(dec28, "07:00")
+    await bot.tick()
+    assert "📅 <b>Неделя: 28 декабря - 2 января</b>" in telegram.captions
+    assert ("delete", old_week_id) in telegram.calls
+
+    # Next tick does not re-post the week.
+    telegram.calls.clear()
+    await bot.tick()
+    assert "pin" not in telegram.kinds()
+
+
 async def test_the_week_carries_a_link_to_the_mini_app(
     bot_config: AppConfig, telegram: FakeTelegram, at: Clock
 ) -> None:
@@ -360,6 +494,7 @@ async def test_new_week_replaces_the_old_one(
     first = telegram.calls[0][1]
 
     at(NEXT_SUNDAY)
+    save_demo(bot_config, NEXT_SUNDAY)
     await bot.post_week()
 
     assert ("unpin", first) in telegram.calls and ("delete", first) in telegram.calls
@@ -383,6 +518,7 @@ async def test_old_week_is_deleted_even_if_unpin_is_refused(
     )
     telegram.fail(UnpinChatMessage, refused)
     at(NEXT_SUNDAY)
+    save_demo(bot_config, NEXT_SUNDAY)
     await bot.post_week()
 
     assert ("delete", first) in telegram.calls
